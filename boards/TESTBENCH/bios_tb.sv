@@ -13,6 +13,10 @@
 //
 // +ms=N stops after N ms of PC time (default 20000).
 //
+// +switches stands in for sheet 11, whose ports otherwise read FF. It returns the
+// switches of a board with 64 KB of RAM, a monochrome display and no diskette drives,
+// and says that there is no RAM in the slots. There is no keyboard.
+//
 
 `timescale 1ns/1ps
 
@@ -33,6 +37,29 @@ module bios_tb #(
     );
 
     always #5 clk100 = ~clk100;
+
+    // Stand-in for the 8255 on sheet 11, on XD as sheet 7 sees it
+    logic           switches = 1'b0;
+    logic [7:0]     port_b = 8'h00;
+    logic [7:0]     ppi_d;
+
+    initial switches = $test$plusargs("switches") != 0;
+
+    always_comb
+        case (dut.xa[1:0])
+            2'd0:    ppi_d = port_b[7] ? 8'h3C : 8'h00;     // switch block 1, or a scan code
+            2'd1:    ppi_d = port_b;
+            2'd2:    ppi_d = {dut.u_sb8.pck, 1'b0, dut.u_sb10.t_c_2_out, 5'b00000};
+            default: ppi_d = 8'hFF;
+        endcase
+
+    // Not on the falling edge: Verilator would not pass the forced values on
+    always @(posedge dut.clock)
+        if (switches) begin
+            if (!dut.u_sb5.ppi_cs_n && !dut.xiow_n && dut.xa[1:0] == 2'd1) port_b <= dut.xd;
+            if (!dut.u_sb5.ppi_cs_n && !dut.xior_n) force dut.u_sb7.xd_local = ppi_d;
+            else release dut.u_sb7.xd_local;
+        end
 
     // The BIOS and BASIC images as one, to check every ROM read
     logic [7:0] rom [0:65535];

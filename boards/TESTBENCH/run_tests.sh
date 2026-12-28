@@ -23,6 +23,7 @@ cd "$(dirname "$0")/../.." || exit 1
 
 PIC=rtl/KFPC-XT/HDL/KF8259/HDL
 DMA=rtl/KFPC-XT/HDL/KF8237/HDL
+PIT=rtl/KFPC-XT/HDL/KF8253/HDL
 
 # Sheet 3 has the CPU, so every bench needs it
 SB3="boards/sb3.sv
@@ -50,6 +51,9 @@ declare -A SOURCES=(
     [sb7]="$SB7"
     [sb8_sb9]="$SB7 boards/sb8.sv boards/sb9.sv
                rtl/misc/ls158.sv rtl/misc/ls280.sv rtl/misc/dram16kx1.sv"
+    [sb10]="$SB3 boards/sb5.sv boards/sb10.sv
+     rtl/misc/ls74.sv rtl/misc/ls138.sv rtl/misc/ls175.sv
+     $PIT/KF8253.sv $PIT/KF8253_Control_Logic.sv $PIT/KF8253_Counter.sv"
 )
 
 pass=0; fail=0
@@ -68,7 +72,7 @@ for name in $(printf '%s\n' "${!SOURCES[@]}" | sort); do
         && split -b 8192 -d -a 1 "$dir/${name}_test.bin" "$dir/${name}_test." \
         && bash scripts/rom_to_mem.sh "$dir/${name}_test."[0-7] \
         && verilator --binary --timing -j 2 -Wno-fatal -Wno-lint -Wno-style \
-               -I"$PIC" -I"$DMA" --Mdir "$dir/obj" --top-module "${name}_tb" -o "${name}_tb" \
+               -I"$PIC" -I"$DMA" -I"$PIT" --Mdir "$dir/obj" --top-module "${name}_tb" -o "${name}_tb" \
                "boards/TESTBENCH/${name}_tb.sv" ${SOURCES[$name]}; } > "$log" 2>&1; then
         printf '  %-10s BUILD FAIL  %s\n' "$name" "$log"
         fail=$((fail+1))

@@ -5,6 +5,9 @@
 #   bash run_bios_tb.sh                      BIOS 5700051 (04/24/81)
 #   bash run_bios_tb.sh 5700671.u33          another BIOS from roms/
 #   bash run_bios_tb.sh 5700051.u33 +ms=100  stop after 100 ms of PC time
+#   bash run_bios_tb.sh 5700051.u33 +switches  with a stand-in for sheet 11
+#
+# Simulating one second of PC time takes a minute or more.
 #
 # Needs Verilator 5 and the ROMs: run scripts/download_roms.sh first.
 #
@@ -20,7 +23,7 @@ mkdir -p "$BUILD_DIR"
 bash scripts/rom_to_mem.sh > /dev/null
 cp roms/*.mem rtl/8088/mcl86_ucode.mem "$BUILD_DIR/"
 
-verilator --binary --timing -O3 -j 0 -Wno-fatal -Wno-lint -Wno-style \
+verilator --binary --timing -O3 -CFLAGS -O2 -j 0 -Wno-fatal -Wno-lint -Wno-style \
     ${BIOS:+-GXU33_FILE="\"$BIOS.mem\""} \
     --top-module bios_tb --Mdir "$BUILD_DIR/obj" -I"$KF/KF8259/HDL" -I"$KF/KF8237/HDL" -I"$KF/KF8253/HDL" \
     boards/TESTBENCH/bios_tb.sv boards/TESTBENCH/xilinx_stubs.sv \
@@ -32,4 +35,4 @@ verilator --binary --timing -O3 -j 0 -Wno-fatal -Wno-lint -Wno-style \
     > "$BUILD_DIR/build.log" 2>&1 || { cat "$BUILD_DIR/build.log"; exit 1; }
 
 cd "$BUILD_DIR"
-obj/Vbios_tb "${@:2}"
+exec obj/Vbios_tb "${@:2}"
