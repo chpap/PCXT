@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+#
+# Run the system board testbenches.
+#
+#   bash run_tests.sh              every bench
+#   bash run_tests.sh sb3          benches whose name matches "sb3"
+#
+# Needs Verilator 5, GNU as and objcopy. The benches under rtl/ use Icarus
+# Verilog, but it cannot run these: it hangs at the first interrupt
+# acknowledge, where two always_comb blocks in KF8259 keep re-triggering each
+# other.
+#
+# Each bench NAME_tb.sv has a program NAME_test.S, built here into the ROM image
+# NAME_test.bin.
+#
+set -uo pipefail
+
+BUILD_DIR=${TB_BUILD:-$HOME/.cache/pcxt-boards-tb}
+FILTER=${1:-}
+
+cd "$(dirname "$0")/../.." || exit 1
+
+PIC=rtl/KFPC-XT/HDL/KF8259/HDL
+
+declare -A SOURCES=(
+    [sb3]="boards/sb3.sv
+           rtl/misc/i8284.sv rtl/misc/ls245.sv rtl/misc/ls373.sv
+           rtl/8088/wrappers/i8088.sv rtl/8088/mcl86_eu_core.sv
+           rtl/8088/mcl86_ucode.sv rtl/8088/mcl86_biu_max.sv
+           rtl/8088/mcl86_adder.sv
+           rtl/KFPC-XT/HDL/KF8288/HDL/KF8288.sv
+           $PIC/KF8259.sv $PIC/KF8259_Bus_Control_Logic.sv
+           $PIC/KF8259_Control_Logic.sv $PIC/KF8259_In_Service.sv
+           $PIC/KF8259_Interrupt_Request.sv $PIC/KF8259_Priority_Resolver.sv"
+)
+
+pass=0; fail=0
+
+for name in $(printf '%s\n' "${!SOURCES[@]}" | sort); do
+    if [ -n "$FILTER" ] && [[ "$name" != *"$FILTER"* ]]; then continue; fi
+
+    dir=$BUILD_DIR/$name
+    log=$dir/run.log
+    mkdir -p "$dir"
+    cp rtl/8088/mcl86_ucode.mem "$dir/"
+
+    # -Wno-fatal: the vendored cores have lint warnings
+    if ! { as --32 -o "$dir/${name}_test.o" "boards/TESTBENCH/${name}_test.S" \
+        && objcopy -O binary -j .text "$dir/${name}_test.o" "$dir/${name}_test.bin" \
+        && verilator --binary --timing -j 2 -Wno-fatal -Wno-lint -Wno-style \
+               -I"$PIC" --Mdir "$dir/obj" --top-module "${name}_tb" -o "${name}_tb" \
+               "boards/TESTBENCH/${name}_tb.sv" ${SOURCES[$name]}; } > "$log" 2>&1; then
+        printf '  %-10s BUILD FAIL  %s\n' "$name" "$log"
+        fail=$((fail+1))
+        continue
+    fi
+
+    (cd "$dir" && timeout 120 "obj/${name}_tb") > "$log" 2>&1
+    if grep -q '^RESULT: PASS' "$log"; then
+        printf '  %-10s pass\n' "$name"
+        pass=$((pass+1))
+    else
+        printf '  %-10s FAIL        %s\n' "$name" "$log"
+        grep '^FAIL' "$log" | head -10 | sed 's/^/      /'
+        fail=$((fail+1))
+    fi
+done
+
+echo
+echo "boards: $pass passed, $fail failed"
+[ $fail -eq 0 ] && [ $pass -gt 0 ]
