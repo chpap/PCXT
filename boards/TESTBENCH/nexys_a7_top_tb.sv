@@ -24,12 +24,20 @@ module nexys_a7_top_tb;
         .XU30_FILE      (""),
         .XU31_FILE      (""),
         .XU32_FILE      (""),
-        .XU33_FILE      ("")
+        .XU33_FILE      (""),
+        .MDA_U33_FILE   ("")
     ) dut (
         .CLK100MHZ  (clk100),
         .CPU_RESETN (button_n),
         .SW         (16'h1FC3),
         .LED        (led),
+        .PS2_CLK    (1'b1),
+        .PS2_DATA   (1'b1),
+        .VGA_R      (),
+        .VGA_G      (),
+        .VGA_B      (),
+        .VGA_HS     (),
+        .VGA_VS     (),
         .AUD_PWM    (),
         .AUD_SD     ()
     );

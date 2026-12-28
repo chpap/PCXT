@@ -8,14 +8,18 @@
 // loop of repeated accesses is printed once with a count. Memory accesses between two
 // lines are printed as a total for each area. Every read from ROM and RAM is checked.
 //
-// There is no display yet, so the bench keeps what the BIOS writes to the two display
-// buffers, and prints the text at the end.
+// The bench keeps what the BIOS writes to the two display buffers, and prints the text at
+// the end. It also saves the last whole picture on the VGA pins as vga.ppm in the build
+// directory.
 //
 // +ms=N stops after N ms of PC time (default 20000).
 //
 // +sw=XXXX sets the slide switches, in hex: the low byte is DIP switch block 1 and the
 // high byte is block 2, with 1 for ON. The default, 1FC3, is a board with 64 KB of RAM,
-// a monochrome display, no diskette drives and no RAM in the slots. There is no keyboard.
+// a monochrome display, no diskette drives and no RAM in the slots.
+//
+// +type=TEXT types a line on the PS/2 pins, with Enter, once Cassette BASIC says Ok, and
+// stops half a second later. TEXT can have letters, digits, spaces and - = . , / ; only.
 //
 
 `timescale 1ns/1ps
@@ -27,6 +31,9 @@ module bios_tb #(
     logic       clk100 = 1'b0;
     wire [3:0]  led;
     logic [15:0] sw = 16'h1FC3;
+    logic       ps2_clk = 1'b1, ps2_data = 1'b1;
+    wire [3:0]  vga_r, vga_g, vga_b;
+    wire        vga_hs, vga_vs;
 
     initial void'($value$plusargs("sw=%h", sw));
 
@@ -38,6 +45,13 @@ module bios_tb #(
         .CPU_RESETN (1'b1),
         .SW         (sw),
         .LED        (led),
+        .PS2_CLK    (ps2_clk),
+        .PS2_DATA   (ps2_data),
+        .VGA_R      (vga_r),
+        .VGA_G      (vga_g),
+        .VGA_B      (vga_b),
+        .VGA_HS     (vga_hs),
+        .VGA_VS     (vga_vs),
         .AUD_PWM    (),
         .AUD_SD     ()
     );
@@ -127,11 +141,48 @@ module bios_tb #(
         end
     endtask
 
+    //
+    // The monitor: 720 x 400, found from the syncs like a real one does. The picture
+    // starts 162 pixels after the start of a horizontal sync, and 37 lines after the
+    // start of a vertical one.
+    //
+    logic [11:0]    picture [0:720*400-1];
+    int             pixel = 0, line = 0, pictures = 0;
+    logic           p_vga_hs = 1, p_vga_vs = 0;
+
+    always @(posedge dut.vga_clock) begin
+        p_vga_hs <= vga_hs;
+        p_vga_vs <= vga_vs;
+        pixel    <= pixel + 1;
+        if (!vga_hs && p_vga_hs) begin
+            pixel <= 1;
+            line  <= line + 1;
+        end
+        if (vga_vs && !p_vga_vs) begin
+            line     <= 0;
+            pictures <= pictures + 1;
+        end
+        if (pixel >= 162 && pixel < 882 && line >= 37 && line < 437)
+            picture[(line - 37) * 720 + pixel - 162] <= {vga_r, vga_g, vga_b};
+    end
+
+    task save_picture();
+        int file;
+        @(posedge vga_vs);      // a whole picture, before the next one starts
+        file = $fopen("vga.ppm", "w");
+        $fdisplay(file, "P3 720 400 15");
+        for (int i = 0; i < 720 * 400; i++)
+            $fdisplay(file, "%0d %0d %0d", picture[i][11:8], picture[i][7:4], picture[i][3:0]);
+        $fclose(file);
+        $display("%0d pictures on the VGA pins, the last one is in vga.ppm", pictures);
+    endtask
+
     task finish(input string how);
         flush();
         $display("%9.1f us  %s, last ROM read %05Xh", clk_count * 0.2095238, how, fetch_a);
         print_screen(0);
         print_screen(1);
+        save_picture();
         $display("%0d ROM reads, %0d RAM writes and %0d RAM reads, %0d of the reads wrong",
                  rom_reads, ram_writes, ram_reads, errors);
         $display("%0d of the 8192 BIOS bytes and %0d of the 65536 RAM bytes were read",
@@ -209,6 +260,71 @@ module bios_tb #(
             if (!p_ior_n && dut.sb3_ior_n) access("IN ", p_a[15:0], p_d_in);
         end
     end
+
+    //
+    // The keyboard, as the Nexys A7 shows it: 11 bits for each byte, at 12.5 kHz
+    //
+    task ps2_bit(input logic value);
+        ps2_data = value;
+        #20_000 ps2_clk = 1'b0;
+        #40_000 ps2_clk = 1'b1;
+        #20_000;
+    endtask
+
+    task ps2(input logic [7:0] value);
+        ps2_bit(1'b0);
+        for (int i = 0; i < 8; i++) ps2_bit(value[i]);
+        ps2_bit(~^value);
+        ps2_bit(1'b1);
+        #1_000_000;
+    endtask
+
+    // Scan code set 2
+    function logic [7:0] key_of(input logic [7:0] c);
+        case (c)
+            "a": return 8'h1C; "b": return 8'h32; "c": return 8'h21; "d": return 8'h23;
+            "e": return 8'h24; "f": return 8'h2B; "g": return 8'h34; "h": return 8'h33;
+            "i": return 8'h43; "j": return 8'h3B; "k": return 8'h42; "l": return 8'h4B;
+            "m": return 8'h3A; "n": return 8'h31; "o": return 8'h44; "p": return 8'h4D;
+            "q": return 8'h15; "r": return 8'h2D; "s": return 8'h1B; "t": return 8'h2C;
+            "u": return 8'h3C; "v": return 8'h2A; "w": return 8'h1D; "x": return 8'h22;
+            "y": return 8'h35; "z": return 8'h1A;
+            "0": return 8'h45; "1": return 8'h16; "2": return 8'h1E; "3": return 8'h26;
+            "4": return 8'h25; "5": return 8'h2E; "6": return 8'h36; "7": return 8'h3D;
+            "8": return 8'h3E; "9": return 8'h46;
+            "-": return 8'h4E; "=": return 8'h55; ".": return 8'h49; ",": return 8'h41;
+            "/": return 8'h4A; ";": return 8'h4C; 8'h0D: return 8'h5A;
+            default: return 8'h29;      // space
+        endcase
+    endfunction
+
+    task type_key(input logic [7:0] c);
+        ps2(key_of(c));
+        #20_000_000;
+        ps2(8'hF0);
+        ps2(key_of(c));
+        #20_000_000;
+    endtask
+
+    function logic basic_ready();
+        for (int row = 0; row < 25; row++)
+            if (screen[0][row * 160] == "O" && screen[0][row * 160 + 2] == "k") return 1'b1;
+        return 1'b0;
+    endfunction
+
+    string  text;
+
+    initial
+        if ($value$plusargs("type=%s", text)) begin
+            text = text.tolower();
+            while (!basic_ready()) #10_000_000;
+            $display("%9.1f us  BASIC is ready, typing: %s", clk_count * 0.2095238, text);
+            #200_000_000;
+            for (int i = 0; i < text.len(); i++) type_key(text[i]);
+            type_key(8'h0D);
+            #500_000_000;
+            finish("typed the line");
+        end
 
     int     limit_ms = 20000;
 
