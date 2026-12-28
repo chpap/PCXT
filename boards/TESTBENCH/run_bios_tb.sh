@@ -6,8 +6,10 @@
 #   bash run_bios_tb.sh 5700671.u33          another BIOS from roms/
 #   bash run_bios_tb.sh 5700051.u33 +ms=100  stop after 100 ms of PC time
 #   bash run_bios_tb.sh 5700051.u33 +sw=1FC3  set the slide switches (see bios_tb.sv)
+#   bash run_bios_tb.sh 5700051.u33 '+type=print 355/113'  type this in BASIC
 #
-# Simulating one second of PC time takes a minute or more.
+# Simulating one second of PC time takes a minute or more, and BASIC starts after 10 to
+# 15 seconds. The last picture on the VGA pins is left in vga.ppm in the build directory.
 #
 # Needs Verilator 5 and the ROMs: run scripts/download_roms.sh first.
 #
