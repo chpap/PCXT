@@ -74,7 +74,7 @@ module nexys_a7_top_tb;
     integer     first_cs_n = -1;
 
     always @(negedge dut.clock)
-        if (first_a < 0 && !dut.memr_n && dut.pwr_good) begin
+        if (first_a < 0 && !dut.xmemr_n && dut.pwr_good) begin
             first_a    = dut.a;
             first_cs_n = dut.u_sb5.cs_n;
         end
@@ -105,16 +105,18 @@ module nexys_a7_top_tb;
         check(first_cs_n, 8'h7F, "sheet 5 selects the last ROM for the first fetch");
 
         // A hold request makes the 8088 give up the bus, and it carries on after.
-        // This goes through both sheets, so it checks the wiring between them.
-        force dut.u_sb4.hrq = 1'b1;
+        // This goes through sheets 6, 4 and 3, so it checks the wiring between them.
+        force dut.u_sb6.hrq = 1'b1;
         repeat (200) @(negedge dut.clock);
         check(dut.u_sb3.a_oe, 0, "sheet 3 releases the address bus for DMA");
+        check(dut.sb6_a_oe, 1, "sheet 6 drives the address bus");
         bus_cycles = 0;
         repeat (500) @(negedge dut.clock);
         check(bus_cycles <= 1, 1, "8088 waits while DMA has the bus");
-        release dut.u_sb4.hrq;
+        release dut.u_sb6.hrq;
         repeat (200) @(negedge dut.clock);
         check(dut.u_sb3.a_oe, 1, "sheet 3 takes the address bus back");
+        check(dut.sb6_a_oe, 0, "sheet 6 releases the address bus");
         bus_cycles = 0;
         repeat (500) @(negedge dut.clock);
         check(bus_cycles > 2, 1, "8088 carries on after DMA");
