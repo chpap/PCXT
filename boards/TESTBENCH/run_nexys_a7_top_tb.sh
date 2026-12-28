@@ -2,7 +2,7 @@
 #
 # Build and run nexys_a7_top_tb. Needs Verilator 5 (Icarus hangs in the KF8259
 # at the first interrupt acknowledge). -O0 keeps Verilator from folding away the
-# tied-off signal that the bench forces.
+# idle signal that the bench forces.
 #
 set -euo pipefail
 
@@ -13,12 +13,12 @@ KF=$RTL/KFPC-XT/HDL
 mkdir -p "$BUILD_DIR"
 
 verilator --binary --timing -O0 -Wno-fatal -Wno-lint -Wno-style \
-    --top-module nexys_a7_top_tb --Mdir "$BUILD_DIR" -I"$KF/KF8259/HDL" \
+    --top-module nexys_a7_top_tb --Mdir "$BUILD_DIR" -I"$KF/KF8259/HDL" -I"$KF/KF8237/HDL" \
     "$BOARDS/TESTBENCH/nexys_a7_top_tb.sv" \
-    "$BOARDS/nexys_a7_top.sv" "$BOARDS"/sb{3,4,5}.sv \
-    "$RTL"/misc/{i8284,ls74,ls138,ls175,ls245,ls373}.sv \
+    "$BOARDS/nexys_a7_top.sv" "$BOARDS"/sb{3,4,5,6}.sv \
+    "$RTL"/misc/{i8284,ls74,ls138,ls175,ls244,ls245,ls373,ls670}.sv \
     "$RTL"/8088/{wrappers/i8088,mcl86_biu_max,mcl86_eu_core,mcl86_ucode,mcl86_adder}.sv \
-    "$KF/KF8288/HDL/KF8288.sv" "$KF"/KF8259/HDL/*.sv \
+    "$KF/KF8288/HDL/KF8288.sv" "$KF"/{KF8259,KF8237}/HDL/*.sv \
     > "$BUILD_DIR/build.log" 2>&1 || { cat "$BUILD_DIR/build.log"; exit 1; }
 
 # The 8088 core reads mcl86_ucode.mem from the current directory
