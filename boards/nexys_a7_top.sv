@@ -109,13 +109,28 @@ module nexys_a7_top #(
 
 
     //
-    // System board, sheet 3: 8088, 8284A, 8288, 8259A and the bus latches
+    // System board
     //
-    // The sheets it connects to do not exist yet. Their signals are tied to
-    // inactive levels, and with no memory every read returns FF.
+    // Signals from sheets that do not exist yet are tied to inactive levels, and
+    // with no memory every read returns FF. Sheet 7 buffers CLK88 and the command
+    // lines (CLK, XIOR, XIOW, XMEMR). Until it exists they are connected directly.
     //
+    wire            clk88;
+    wire            pc_reset;
+    wire    [2:0]   s_n;
+    wire            lock_n;
+    wire            np_npi;
+    wire            nmi;
+    wire            rdy_n_wait;
+    wire            dma_wait_n;
+    wire            aen_brd;
+    wire            aen_n;
     wire            ale;
+    wire            iow_n;
+    wire            ior_n;
+    wire            memr_n;
 
+    // Sheet 3: 8088, 8284A, 8288, 8259A and the bus latches
     sb3 u_sb3 (
         .clock          (clock),
         .core_clock     (core_clock),
@@ -123,28 +138,28 @@ module nexys_a7_top #(
         .pwr_good       (pwr_good),
         .osc            (),
         .pclk           (),
-        .clk88          (),
+        .clk88          (clk88),
         .clk88_posedge  (),
         .clk88_negedge  (),
-        .reset          (),
+        .reset          (pc_reset),
 
         // Sheet 4: wait states, DMA arbitration, NMI
-        .dma_wait_n     (1'b1),
-        .rdy_n_wait     (1'b0),
-        .aen_brd        (1'b0),
-        .aen_n          (1'b1),
-        .s_n            (),
-        .lock_n         (),
-        .nmi            (1'b0),
-        .np_npi         (),
+        .dma_wait_n     (dma_wait_n),
+        .rdy_n_wait     (rdy_n_wait),
+        .aen_brd        (aen_brd),
+        .aen_n          (aen_n),
+        .s_n            (s_n),
+        .lock_n         (lock_n),
+        .nmi            (nmi),
+        .np_npi         (np_npi),
 
         // Sheets 10, 11 and 12: interrupt requests
         .irq            (8'h00),
 
         // Sheets 5 and 7: 8259A register access
         .intr_cs_n      (1'b1),
-        .xior_n         (1'b1),
-        .xiow_n         (1'b1),
+        .xior_n         (ior_n),
+        .xiow_n         (iow_n),
         .xa0            (1'b0),
 
         // Address, data and command buses
@@ -154,10 +169,57 @@ module nexys_a7_top #(
         .d_in           (8'hFF),
         .d_out          (),
         .d_oe           (),
-        .iow_n          (),
+        .iow_n          (iow_n),
         .memw_n         (),
-        .ior_n          (),
-        .memr_n         ()
+        .ior_n          (ior_n),
+        .memr_n         (memr_n)
+    );
+
+    // Sheet 4: wait states, DMA arbitration, NMI
+    sb4 u_sb4 (
+        .clock          (clock),
+
+        .clk88          (clk88),
+        .clk            (clk88),
+        .dclk           (),
+        .dclk_posedge   (),
+        .dclk_negedge   (),
+
+        .reset          (pc_reset),
+        .reset_drv      (),
+        .reset_drv_n    (),
+        .run            (),
+
+        // Wait states. Sheet 6: refresh. Sheet 12: I/O CH RDY
+        .io_ch_rdy      (1'b1),
+        .xior_n         (ior_n),
+        .xiow_n         (iow_n),
+        .xmemr_n        (memr_n),
+        .dack0_brd_n    (1'b1),
+        .rdy_n_wait     (rdy_n_wait),
+        .rdy_to_dma     (),
+
+        // DMA arbitration. Sheets 6 and 12: hold requests
+        .s_n            (s_n),
+        .lock_n         (lock_n),
+        .hrq_dma_n      (1'b1),
+        .hrq_io_ch_n    (1'b1),
+        .holda          (),
+        .aen_brd        (aen_brd),
+        .aen_n          (aen_n),
+        .dma_wait_n     (dma_wait_n),
+        .dma_aen_n      (),
+
+        // NMI. Sheets 5, 7, 8, 11 and 12
+        .np_npi         (np_npi),
+        .np_instl_sw    (1'b0),
+        .pck_n          (1'b1),
+        .io_ch_ck_n     (1'b1),
+        .enable_io_ck_n (1'b1),
+        .xd7            (1'b0),
+        .wrt_nmi_reg_n  (1'b1),
+        .io_ch_ck       (),
+        .nmi            (nmi)
     );
 
 
