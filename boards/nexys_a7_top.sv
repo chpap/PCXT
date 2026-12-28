@@ -500,6 +500,8 @@ module nexys_a7_top #(
         .mdp_in         (sb8_mdp_oe ? sb8_mdp : 1'b1),
         .mdp_out        (sb9_mdp),
         .md_oe          (sb9_md_oe)
+    );
+
     // Sheet 10: timer, speaker and cassette
     sb10 u_sb10 (
         .clock          (clock),
