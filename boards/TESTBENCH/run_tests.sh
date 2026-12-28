@@ -21,6 +21,7 @@ FILTER=${1:-}
 cd "$(dirname "$0")/../.." || exit 1
 
 PIC=rtl/KFPC-XT/HDL/KF8259/HDL
+DMA=rtl/KFPC-XT/HDL/KF8237/HDL
 
 # Sheet 3 has the CPU, so every bench needs it
 SB3="boards/sb3.sv
@@ -36,6 +37,12 @@ SB3="boards/sb3.sv
 declare -A SOURCES=(
     [sb3]="$SB3"
     [sb5]="$SB3 boards/sb5.sv rtl/misc/ls138.sv"
+    [sb6]="$SB3 boards/sb4.sv boards/sb6.sv
+           rtl/misc/ls74.sv rtl/misc/ls175.sv rtl/misc/ls244.sv
+           rtl/misc/ls670.sv
+           $DMA/KF8237.sv $DMA/KF8237_Address_And_Count_Registers.sv
+           $DMA/KF8237_Bus_Control_Logic.sv $DMA/KF8237_Priority_Encoder.sv
+           $DMA/KF8237_Timing_And_Control.sv"
 )
 
 pass=0; fail=0
@@ -52,7 +59,7 @@ for name in $(printf '%s\n' "${!SOURCES[@]}" | sort); do
     if ! { as --32 -o "$dir/${name}_test.o" "boards/TESTBENCH/${name}_test.S" \
         && objcopy -O binary -j .text "$dir/${name}_test.o" "$dir/${name}_test.bin" \
         && verilator --binary --timing -j 2 -Wno-fatal -Wno-lint -Wno-style \
-               -I"$PIC" --Mdir "$dir/obj" --top-module "${name}_tb" -o "${name}_tb" \
+               -I"$PIC" -I"$DMA" --Mdir "$dir/obj" --top-module "${name}_tb" -o "${name}_tb" \
                "boards/TESTBENCH/${name}_tb.sv" ${SOURCES[$name]}; } > "$log" 2>&1; then
         printf '  %-10s BUILD FAIL  %s\n' "$name" "$log"
         fail=$((fail+1))
