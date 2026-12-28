@@ -4,7 +4,7 @@
 #
 #   bash run_bios_tb.sh                      BIOS 5700051 (04/24/81)
 #   bash run_bios_tb.sh 5700671.u33          another BIOS from roms/
-#   bash run_bios_tb.sh 5700051.u33 +full    see bios_tb.sv; takes minutes
+#   bash run_bios_tb.sh 5700051.u33 +ms=100  stop after 100 ms of PC time
 #
 # Needs Verilator 5 and the ROMs: run scripts/download_roms.sh first.
 #
