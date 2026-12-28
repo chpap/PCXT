@@ -21,9 +21,9 @@ FILTER=${1:-}
 cd "$(dirname "$0")/../.." || exit 1
 
 PIC=rtl/KFPC-XT/HDL/KF8259/HDL
+DMA=rtl/KFPC-XT/HDL/KF8237/HDL
 
-declare -A SOURCES=(
-    [sb3]="boards/sb3.sv
+SB3="boards/sb3.sv
            rtl/misc/i8284.sv rtl/misc/ls245.sv rtl/misc/ls373.sv
            rtl/8088/wrappers/i8088.sv rtl/8088/mcl86_eu_core.sv
            rtl/8088/mcl86_ucode.sv rtl/8088/mcl86_biu_max.sv
@@ -32,6 +32,15 @@ declare -A SOURCES=(
            $PIC/KF8259.sv $PIC/KF8259_Bus_Control_Logic.sv
            $PIC/KF8259_Control_Logic.sv $PIC/KF8259_In_Service.sv
            $PIC/KF8259_Interrupt_Request.sv $PIC/KF8259_Priority_Resolver.sv"
+
+declare -A SOURCES=(
+    [sb3]="$SB3"
+    [sb6]="$SB3 boards/sb4.sv boards/sb6.sv
+           rtl/misc/ls74.sv rtl/misc/ls175.sv rtl/misc/ls244.sv
+           rtl/misc/ls670.sv
+           $DMA/KF8237.sv $DMA/KF8237_Address_And_Count_Registers.sv
+           $DMA/KF8237_Bus_Control_Logic.sv $DMA/KF8237_Priority_Encoder.sv
+           $DMA/KF8237_Timing_And_Control.sv"
 )
 
 pass=0; fail=0
@@ -48,7 +57,7 @@ for name in $(printf '%s\n' "${!SOURCES[@]}" | sort); do
     if ! { as --32 -o "$dir/${name}_test.o" "boards/TESTBENCH/${name}_test.S" \
         && objcopy -O binary -j .text "$dir/${name}_test.o" "$dir/${name}_test.bin" \
         && verilator --binary --timing -j 2 -Wno-fatal -Wno-lint -Wno-style \
-               -I"$PIC" --Mdir "$dir/obj" --top-module "${name}_tb" -o "${name}_tb" \
+               -I"$PIC" -I"$DMA" --Mdir "$dir/obj" --top-module "${name}_tb" -o "${name}_tb" \
                "boards/TESTBENCH/${name}_tb.sv" ${SOURCES[$name]}; } > "$log" 2>&1; then
         printf '  %-10s BUILD FAIL  %s\n' "$name" "$log"
         fail=$((fail+1))
