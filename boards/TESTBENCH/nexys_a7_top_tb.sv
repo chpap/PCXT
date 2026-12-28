@@ -28,7 +28,10 @@ module nexys_a7_top_tb;
     ) dut (
         .CLK100MHZ  (clk100),
         .CPU_RESETN (button_n),
-        .LED        (led)
+        .SW         (16'h1FC3),
+        .LED        (led),
+        .AUD_PWM    (),
+        .AUD_SD     ()
     );
 
     always #5 clk100 = ~clk100;
