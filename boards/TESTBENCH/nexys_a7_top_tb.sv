@@ -1,7 +1,7 @@
 //
-// Nexys A7 top level: clocks, reset and POWER GOOD.
+// Nexys A7 top level: clocks, reset, POWER GOOD, and the 8088 starting up.
 //
-//   iverilog -g2012 -o /tmp/top_tb.vvp nexys_a7_top_tb.sv ../nexys_a7_top.sv && vvp /tmp/top_tb.vvp
+//   ./run_nexys_a7_top_tb.sh
 //
 
 `timescale 1ns/1ps
@@ -46,7 +46,7 @@ module nexys_a7_top_tb;
 
     logic       clk100 = 1'b0;
     logic       button_n = 1'b1;
-    wire [2:0]  led;
+    wire [3:0]  led;
     integer     errors = 0;
 
     nexys_a7_top #(.PWR_GOOD_BITS(BITS)) dut (
@@ -65,6 +65,9 @@ module nexys_a7_top_tb;
     endtask
 
     realtime t0;
+    integer  bus_cycles = 0;
+
+    always @(posedge dut.ale) bus_cycles = bus_cycles + 1;
 
     initial begin
         #400;
@@ -85,6 +88,10 @@ module nexys_a7_top_tb;
         repeat (16) @(negedge dut.clock);
         check(led[1], 1, "POWER GOOD after the delay");
 
+        // The 8088 comes out of reset and starts fetching
+        repeat (2000) @(negedge dut.clock);
+        check(bus_cycles > 10, 1, "8088 runs bus cycles");
+
         // Button, with a bounce on release
         @(negedge dut.clock) button_n = 1'b0;
         repeat (4) @(negedge dut.clock);
@@ -101,7 +108,7 @@ module nexys_a7_top_tb;
         check(led[1], 1, "POWER GOOD returns");
 
         if (errors == 0)
-            $display("PASS: Nexys A7 clocks, reset and POWER GOOD");
+            $display("PASS: Nexys A7 clocks, reset, POWER GOOD and 8088 start");
         else
             $display("RESULT: FAIL (%0d errors)", errors);
         $finish;
