@@ -42,11 +42,15 @@ SB6="$SB3 boards/sb4.sv boards/sb6.sv
      $DMA/KF8237_Bus_Control_Logic.sv $DMA/KF8237_Priority_Encoder.sv
      $DMA/KF8237_Timing_And_Control.sv"
 
+SB7="$SB6 boards/sb5.sv boards/sb7.sv rtl/misc/ls138.sv rtl/misc/rom8kx8.sv"
+
 declare -A SOURCES=(
     [sb3]="$SB3"
     [sb5]="$SB3 boards/sb5.sv rtl/misc/ls138.sv"
     [sb6]="$SB6"
-    [sb7]="$SB6 boards/sb5.sv boards/sb7.sv rtl/misc/ls138.sv rtl/misc/rom8kx8.sv"
+    [sb7]="$SB7"
+    [sb8_sb9]="$SB7 boards/sb8.sv boards/sb9.sv
+               rtl/misc/ls158.sv rtl/misc/ls280.sv rtl/misc/dram16kx1.sv"
     [sb10]="$SB3 boards/sb5.sv boards/sb10.sv
      rtl/misc/ls74.sv rtl/misc/ls138.sv rtl/misc/ls175.sv
      $PIT/KF8253.sv $PIT/KF8253_Control_Logic.sv $PIT/KF8253_Counter.sv"

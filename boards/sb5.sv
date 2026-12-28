@@ -65,7 +65,7 @@ module sb5 (
     input   wire            xmemw_n,            // (7)
     input   wire            reset_drv_n,        // (4)
     output  logic           rom_addr_sel_n,     // (7)
-    output  logic           ram_addr_sel_n,     // (6)
+    output  logic           ram_addr_sel_n,     // (8)
     output  logic   [7:0]   cs_n,               // (7)      ROM. CS0 and CS1 are not used
 
     // Dynamic RAM timing
