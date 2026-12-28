@@ -17,7 +17,7 @@ module crtc6845(
     input write,
     input read,
     input[7:0] bus,
-    output[7:0] bus_out,
+    output reg[7:0] bus_out,
 
     input lock,
 
@@ -43,7 +43,6 @@ module crtc6845(
     parameter C_END = 0;
 
     reg[4:0] cur_addr;
-    reg[7:0] bus_out;
 
     // Address register
     always @ (posedge clk) begin
@@ -260,3 +259,5 @@ module crtc6845(
         end
     end
 endmodule
+
+`default_nettype wire
