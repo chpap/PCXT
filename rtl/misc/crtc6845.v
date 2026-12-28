@@ -8,27 +8,27 @@
 //
 `default_nettype none
 module crtc6845(
-    input clk,
-    input divclk,
+    input wire clk,
+    input wire divclk,
 
     // ISA bus
-    input cs,
-    input a0,
-    input write,
-    input read,
-    input[7:0] bus,
+    input wire cs,
+    input wire a0,
+    input wire write,
+    input wire read,
+    input wire [7:0] bus,
     output reg[7:0] bus_out,
 
-    input lock,
+    input wire lock,
 
     // Video control signals
-    output hsync,
-    output vsync,
-    output display_enable,
-    output cursor,
-    output [13:0] mem_addr,
-    output [4:0] row_addr,
-    output line_reset);
+    output wire hsync,
+    output wire vsync,
+    output wire display_enable,
+    output wire cursor,
+    output wire [13:0] mem_addr,
+    output wire [4:0] row_addr,
+    output wire line_reset);
 
     parameter H_TOTAL = 0;
     parameter H_DISP = 0;
@@ -117,7 +117,7 @@ module crtc6845(
             5'd16: bus_out <= 8'h00; // Light pen regs
             5'd17: bus_out <= 8'h00;
             default: bus_out <= 8'h00;
-        endcase;
+        endcase
     end
 
     // Counters
