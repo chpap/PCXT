@@ -15,7 +15,7 @@ module nexys_a7_top_tb;
 
     logic       clk100 = 1'b0;
     logic       button_n = 1'b1;
-    wire [3:0]  led;
+    wire [6:0]  led;
     integer     errors = 0;
 
     nexys_a7_top #(
@@ -48,7 +48,11 @@ module nexys_a7_top_tb;
         .VGA_HS     (),
         .VGA_VS     (),
         .AUD_PWM    (),
-        .AUD_SD     ()
+        .AUD_SD     (),
+        .SD_RESET   (),
+        .SD_SCK     (),
+        .SD_CMD     (),
+        .SD_DAT     ()
     );
 
     always #5 clk100 = ~clk100;

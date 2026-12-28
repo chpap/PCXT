@@ -66,6 +66,9 @@ declare -A SOURCES=(
      $PPI/KF8255_Port.sv $PPI/KF8255_Port_C.sv"
     [sb12]="$SB7 boards/sb8.sv boards/sb9.sv boards/sb12.sv
             rtl/misc/ls158.sv rtl/misc/ls280.sv rtl/misc/dram16kx1.sv"
+    [diskette_adapter]="boards/diskette_adapter.sv boards/sd_diskette.sv
+     rtl/misc/upd765.sv rtl/misc/ls175.sv rtl/misc/ls240.sv rtl/misc/ls245.sv
+     rtl/misc/ls273.sv"
     [post_card]="boards/post_card.sv"
     [ps2_xt_keyboard]="boards/ps2_xt_keyboard.sv boards/sb11.sv
      $KBD/KFPS2KB_Shift_Register.sv

@@ -29,7 +29,7 @@ module bios_tb #(
 );
 
     logic       clk100 = 1'b0;
-    wire [3:0]  led;
+    wire [6:0]  led;
     logic [15:0] sw = 16'h0FC3;
     logic       ps2_clk = 1'b1, ps2_data = 1'b1;
     wire [3:0]  vga_r, vga_g, vga_b;
@@ -62,7 +62,11 @@ module bios_tb #(
         .VGA_HS     (vga_hs),
         .VGA_VS     (vga_vs),
         .AUD_PWM    (),
-        .AUD_SD     ()
+        .AUD_SD     (),
+        .SD_RESET   (),
+        .SD_SCK     (),
+        .SD_CMD     (),
+        .SD_DAT     ()
     );
 
     always #5 clk100 = ~clk100;
