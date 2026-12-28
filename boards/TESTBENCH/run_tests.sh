@@ -11,7 +11,8 @@
 # other.
 #
 # Each bench NAME_tb.sv has a program NAME_test.S, built here into the ROM image
-# NAME_test.bin.
+# NAME_test.bin. It is also split into the 8 KB chips on sheet 7, in the files
+# NAME_test.0.mem to NAME_test.7.mem.
 #
 set -uo pipefail
 
@@ -34,15 +35,17 @@ SB3="boards/sb3.sv
      $PIC/KF8259_Control_Logic.sv $PIC/KF8259_In_Service.sv
      $PIC/KF8259_Interrupt_Request.sv $PIC/KF8259_Priority_Resolver.sv"
 
+SB6="$SB3 boards/sb4.sv boards/sb6.sv
+     rtl/misc/ls74.sv rtl/misc/ls175.sv rtl/misc/ls244.sv rtl/misc/ls670.sv
+     $DMA/KF8237.sv $DMA/KF8237_Address_And_Count_Registers.sv
+     $DMA/KF8237_Bus_Control_Logic.sv $DMA/KF8237_Priority_Encoder.sv
+     $DMA/KF8237_Timing_And_Control.sv"
+
 declare -A SOURCES=(
     [sb3]="$SB3"
     [sb5]="$SB3 boards/sb5.sv rtl/misc/ls138.sv"
-    [sb6]="$SB3 boards/sb4.sv boards/sb6.sv
-           rtl/misc/ls74.sv rtl/misc/ls175.sv rtl/misc/ls244.sv
-           rtl/misc/ls670.sv
-           $DMA/KF8237.sv $DMA/KF8237_Address_And_Count_Registers.sv
-           $DMA/KF8237_Bus_Control_Logic.sv $DMA/KF8237_Priority_Encoder.sv
-           $DMA/KF8237_Timing_And_Control.sv"
+    [sb6]="$SB6"
+    [sb7]="$SB6 boards/sb5.sv boards/sb7.sv rtl/misc/ls138.sv rtl/misc/rom8kx8.sv"
 )
 
 pass=0; fail=0
@@ -58,6 +61,8 @@ for name in $(printf '%s\n' "${!SOURCES[@]}" | sort); do
     # -Wno-fatal: the vendored cores have lint warnings
     if ! { as --32 -o "$dir/${name}_test.o" "boards/TESTBENCH/${name}_test.S" \
         && objcopy -O binary -j .text "$dir/${name}_test.o" "$dir/${name}_test.bin" \
+        && split -b 8192 -d -a 1 "$dir/${name}_test.bin" "$dir/${name}_test." \
+        && bash scripts/rom_to_mem.sh "$dir/${name}_test."[0-7] \
         && verilator --binary --timing -j 2 -Wno-fatal -Wno-lint -Wno-style \
                -I"$PIC" -I"$DMA" --Mdir "$dir/obj" --top-module "${name}_tb" -o "${name}_tb" \
                "boards/TESTBENCH/${name}_tb.sv" ${SOURCES[$name]}; } > "$log" 2>&1; then

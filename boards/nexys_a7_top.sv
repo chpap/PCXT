@@ -13,13 +13,27 @@
 //   pwr_good   POWER GOOD from the power supply; pressing CPU RESET drops it,
 //              like switching the PC off and on again
 //
+// The ROMs are files made by scripts/download_roms.sh and scripts/rom_to_mem.sh.
+//
 // Pins are in nexys_a7.xdc. Bench: boards/TESTBENCH/nexys_a7_top_tb.sv
 //
 
 module nexys_a7_top #(
     // POWER GOOD delay is 2^PWR_GOOD_BITS clocks: 168 ms, which also debounces
     // the button. The bench shortens it.
-    parameter   PWR_GOOD_BITS   = 23
+    parameter   PWR_GOOD_BITS   = 23,
+
+    // The file in each ROM socket, empty for an empty socket.
+    // BIOS: 5700051 (04/24/81), 5700671 (10/19/81) or 1501476 (10/27/82). The
+    // first is the one listed in Appendix A of the Technical Reference.
+    // BASIC: C1.00. For C1.10, which needs the 10/27/82 BIOS, use 5000019,
+    // 5000021, 5000022 and 5000023.
+    parameter   XU28_FILE       = "",
+    parameter   XU29_FILE       = "5700019.u29.mem",
+    parameter   XU30_FILE       = "5700027.u30.mem",
+    parameter   XU31_FILE       = "5700035.u31.mem",
+    parameter   XU32_FILE       = "5700043.u32.mem",
+    parameter   XU33_FILE       = "5700051.u33.mem"
 ) (
     input   logic           CLK100MHZ,
     input   logic           CPU_RESETN,     // red button, low when pressed
@@ -111,11 +125,12 @@ module nexys_a7_top #(
     //
     // System board
     //
-    // Signals from sheets that do not exist yet are tied to inactive levels, and
-    // with no memory every read returns FF.
+    // Signals from sheets that do not exist yet are tied to inactive levels. With
+    // no RAM and no I/O devices beyond sheets 3 and 6, other reads return FF.
     //
     // Clocks, reset and CPU
     wire            clk88;
+    wire            clk;
     wire            dclk_posedge;
     wire            dclk_negedge;
     wire            pc_reset;
@@ -143,6 +158,8 @@ module nexys_a7_top #(
     wire            dma_cs_n;
     wire            wrt_nmi_reg_n;
     wire            wrt_dma_pg_reg_n;
+    wire            rom_addr_sel_n;
+    wire    [7:0]   cs_n;
 
     // What each sheet drives onto the shared buses
     wire    [19:0]  sb3_a;
@@ -163,21 +180,32 @@ module nexys_a7_top #(
     wire            sb6_xiow_n;
     wire            sb6_xmemr_n;
     wire            sb6_xmemw_n;
+    wire    [12:0]  sb7_xa;
+    wire            sb7_xa_oe;
+    wire    [7:0]   sb7_d;
+    wire            sb7_d_oe;
+    wire    [7:0]   sb7_xd;
+    wire            sb7_xd_oe;
+    wire            sb7_xior_n;
+    wire            sb7_xiow_n;
+    wire            sb7_xmemr_n;
+    wire            sb7_xmemw_n;
 
     // Address bus. It reads all ones when nothing drives it.
     wire    [19:0]  a = sb6_a_oe ? sb6_a :
                         sb3_a_oe ? sb3_a : 20'hFFFFF;
 
-    // Stand-in for sheet 7: the X buses follow the CPU, or the 8237A during DMA.
-    // sb3 releases its command lines (they read 1) while DMA owns the bus.
-    wire            xiow_n  = sb3_iow_n  & sb6_xiow_n;
-    wire            xior_n  = sb3_ior_n  & sb6_xior_n;
-    wire            xmemw_n = sb3_memw_n & sb6_xmemw_n;
-    wire            xmemr_n = sb3_memr_n & sb6_xmemr_n;
-    wire    [9:0]   xa      = ~aen_brd  ? a[9:0] :
-                              sb6_xa_oe ? {2'b11, sb6_xa} : 10'h3FF;
-    wire    [7:0]   xd      = sb6_xd_oe             ? sb6_xd :
-                              (~aen_brd & sb3_d_oe) ? sb3_d  : 8'hFF;
+    // Peripheral (X) buses. Released command lines read 1, so the drivers can be
+    // ANDed. Sheet 7 also repeats the 8237A's commands onto the system side, for
+    // sheets 8 and 12.
+    wire            xior_n  = sb7_xior_n  & sb6_xior_n;
+    wire            xiow_n  = sb7_xiow_n  & sb6_xiow_n;
+    wire            xmemr_n = sb7_xmemr_n & sb6_xmemr_n;
+    wire            xmemw_n = sb7_xmemw_n & sb6_xmemw_n;
+    wire    [9:0]   xa      = {sb7_xa[9:8], sb7_xa_oe ? sb7_xa[7:0] :
+                                            sb6_xa_oe ? sb6_xa : 8'hFF};
+    wire    [7:0]   xd      = sb7_xd_oe ? sb7_xd :
+                              sb6_xd_oe ? sb6_xd : 8'hFF;
 
     // Sheet 3: 8088, 8284A, 8288, 8259A and the bus latches
     sb3 u_sb3 (
@@ -215,7 +243,7 @@ module nexys_a7_top #(
         .a              (sb3_a),
         .a_oe           (sb3_a_oe),
         .ale            (ale),
-        .d_in           (sb6_xd_oe ? sb6_xd : 8'hFF),
+        .d_in           (sb7_d_oe ? sb7_d : 8'hFF),
         .d_out          (sb3_d),
         .d_oe           (sb3_d_oe),
         .iow_n          (sb3_iow_n),
@@ -229,7 +257,7 @@ module nexys_a7_top #(
         .clock          (clock),
 
         .clk88          (clk88),
-        .clk            (clk88),
+        .clk            (clk),
         .dclk           (),
         .dclk_posedge   (dclk_posedge),
         .dclk_negedge   (dclk_negedge),
@@ -286,14 +314,14 @@ module nexys_a7_top #(
         .wrt_nmi_reg_n  (wrt_nmi_reg_n),
         .wrt_dma_pg_reg_n   (wrt_dma_pg_reg_n),
 
-        // Memory. Sheets 6 and 7: RAM and ROM selects
+        // Memory. Sheet 6: RAM select. Sheet 7: ROM selects
         .a              (a[19:13]),
         .xmemr_n        (xmemr_n),
         .xmemw_n        (xmemw_n),
         .reset_drv_n    (reset_drv_n),
-        .rom_addr_sel_n (),
+        .rom_addr_sel_n (rom_addr_sel_n),
         .ram_addr_sel_n (),
-        .cs_n           (),
+        .cs_n           (cs_n),
 
         // RAM timing. Sheets 8 and 9: the RAM
         .dack0          (dack0),
@@ -340,6 +368,61 @@ module nexys_a7_top #(
         .xmemw_n        (sb6_xmemw_n),
         .a              (sb6_a),
         .a_oe           (sb6_a_oe)
+    );
+
+    // Sheet 7: ROM and bus drivers. Its _in ports take what the other sheets drive.
+    sb7 #(
+        .XU28_FILE      (XU28_FILE),
+        .XU29_FILE      (XU29_FILE),
+        .XU30_FILE      (XU30_FILE),
+        .XU31_FILE      (XU31_FILE),
+        .XU32_FILE      (XU32_FILE),
+        .XU33_FILE      (XU33_FILE)
+    ) u_sb7 (
+        .clock          (clock),
+
+        // Sheet 12: AEN and DACK0
+        .clk88          (clk88),
+        .aen_brd        (aen_brd),
+        .dack0_brd_n    (dack0_brd_n),
+        .clk            (clk),
+        .aen            (),
+        .dack0_n        (),
+
+        .a              (a[12:0]),
+        .xa_in          (sb6_xa_oe ? sb6_xa : 8'hFF),
+        .xa_out         (sb7_xa),
+        .xa_oe          (sb7_xa_oe),
+
+        // Sheets 8 and 12 also drive D, sheets 10 and 11 XD
+        .d_in           (sb3_d_oe ? sb3_d : 8'hFF),
+        .d_out          (sb7_d),
+        .d_oe           (sb7_d_oe),
+        .xd_in          (sb6_xd_oe ? sb6_xd : 8'hFF),
+        .xd_out         (sb7_xd),
+        .xd_oe          (sb7_xd_oe),
+
+        // Sheets 8 and 12: the system commands
+        .dma_aen_n      (dma_aen_n),
+        .ior_n_in       (sb3_ior_n),
+        .iow_n_in       (sb3_iow_n),
+        .memr_n_in      (sb3_memr_n),
+        .memw_n_in      (sb3_memw_n),
+        .ior_n_out      (),
+        .iow_n_out      (),
+        .memr_n_out     (),
+        .memw_n_out     (),
+        .xior_n_in      (sb6_xior_n),
+        .xiow_n_in      (sb6_xiow_n),
+        .xmemr_n_in     (sb6_xmemr_n),
+        .xmemw_n_in     (sb6_xmemw_n),
+        .xior_n_out     (sb7_xior_n),
+        .xiow_n_out     (sb7_xiow_n),
+        .xmemr_n_out    (sb7_xmemr_n),
+        .xmemw_n_out    (sb7_xmemw_n),
+
+        .rom_addr_sel_n (rom_addr_sel_n),
+        .cs_n           (cs_n[7:2])
     );
 
 

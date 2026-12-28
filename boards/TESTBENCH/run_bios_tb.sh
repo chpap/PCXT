@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+#
+# Run the IBM BIOS on the Nexys A7 top level and show how far it gets.
+#
+#   bash run_bios_tb.sh                      BIOS 5700051 (04/24/81)
+#   bash run_bios_tb.sh 5700671.u33          another BIOS from roms/
+#   bash run_bios_tb.sh 5700051.u33 +full    see bios_tb.sv; takes minutes
+#
+# Needs Verilator 5 and the ROMs: run scripts/download_roms.sh first.
+#
+set -euo pipefail
+
+BUILD_DIR=${TB_BUILD:-$HOME/.cache/pcxt-boards-tb}/bios
+BIOS=${1:-}
+cd "$(dirname "$0")/../.."
+KF=rtl/KFPC-XT/HDL
+mkdir -p "$BUILD_DIR"
+
+# The simulation reads the ROMs and the 8088's microcode from its own directory
+bash scripts/rom_to_mem.sh > /dev/null
+cp roms/*.mem rtl/8088/mcl86_ucode.mem "$BUILD_DIR/"
+
+verilator --binary --timing -O3 -j 0 -Wno-fatal -Wno-lint -Wno-style \
+    ${BIOS:+-GXU33_FILE="\"$BIOS.mem\""} \
+    --top-module bios_tb --Mdir "$BUILD_DIR/obj" -I"$KF/KF8259/HDL" -I"$KF/KF8237/HDL" \
+    boards/TESTBENCH/bios_tb.sv boards/TESTBENCH/xilinx_stubs.sv \
+    boards/nexys_a7_top.sv boards/sb{3,4,5,6,7}.sv \
+    rtl/misc/{i8284,ls74,ls138,ls175,ls244,ls245,ls373,ls670,rom8kx8}.sv \
+    rtl/8088/{wrappers/i8088,mcl86_biu_max,mcl86_eu_core,mcl86_ucode,mcl86_adder}.sv \
+    "$KF/KF8288/HDL/KF8288.sv" "$KF"/{KF8259,KF8237}/HDL/*.sv \
+    > "$BUILD_DIR/build.log" 2>&1 || { cat "$BUILD_DIR/build.log"; exit 1; }
+
+cd "$BUILD_DIR"
+obj/Vbios_tb "${@:2}"
