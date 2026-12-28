@@ -125,8 +125,8 @@ module nexys_a7_top #(
     //
     // System board
     //
-    // Signals from sheets that do not exist yet are tied to inactive levels. With
-    // no RAM and no I/O devices beyond sheets 3 and 6, other reads return FF.
+    // Signals from sheets that do not exist yet are tied to inactive levels, and
+    // reads of missing devices return FF. All four RAM banks are installed (64 KB).
     //
     // Clocks, reset and CPU
     wire            clk88;
@@ -159,7 +159,16 @@ module nexys_a7_top #(
     wire            wrt_nmi_reg_n;
     wire            wrt_dma_pg_reg_n;
     wire            rom_addr_sel_n;
+    wire            ram_addr_sel_n;
     wire    [7:0]   cs_n;
+
+    // RAM timing and the RAM's own buses
+    wire    [3:0]   ras_n;
+    wire    [3:0]   cas_n;
+    wire            addr_sel;
+    wire            ram_we_n;
+    wire    [6:0]   ma;
+    wire            pck_n;
 
     // What each sheet drives onto the shared buses
     wire    [19:0]  sb3_a;
@@ -190,6 +199,15 @@ module nexys_a7_top #(
     wire            sb7_xiow_n;
     wire            sb7_xmemr_n;
     wire            sb7_xmemw_n;
+    wire    [7:0]   sb8_d;
+    wire            sb8_d_oe;
+    wire    [7:0]   sb8_md;
+    wire            sb8_md_oe;
+    wire            sb8_mdp;
+    wire            sb8_mdp_oe;
+    wire    [7:0]   sb9_md;
+    wire            sb9_md_oe;
+    wire            sb9_mdp;
 
     // Address bus. It reads all ones when nothing drives it.
     wire    [19:0]  a = sb6_a_oe ? sb6_a :
@@ -243,7 +261,8 @@ module nexys_a7_top #(
         .a              (sb3_a),
         .a_oe           (sb3_a_oe),
         .ale            (ale),
-        .d_in           (sb7_d_oe ? sb7_d : 8'hFF),
+        .d_in           (sb7_d_oe ? sb7_d :
+                         sb8_d_oe ? sb8_d : 8'hFF),
         .d_out          (sb3_d),
         .d_oe           (sb3_d_oe),
         .iow_n          (sb3_iow_n),
@@ -287,10 +306,10 @@ module nexys_a7_top #(
         .dma_wait_n     (dma_wait_n),
         .dma_aen_n      (dma_aen_n),
 
-        // NMI. Sheets 8, 11 and 12
+        // NMI. Sheets 11 and 12
         .np_npi         (np_npi),
         .np_instl_sw    (1'b0),
-        .pck_n          (1'b1),
+        .pck_n          (pck_n),
         .io_ch_ck_n     (1'b1),
         .enable_io_ck_n (1'b1),
         .xd7            (xd[7]),
@@ -314,21 +333,21 @@ module nexys_a7_top #(
         .wrt_nmi_reg_n  (wrt_nmi_reg_n),
         .wrt_dma_pg_reg_n   (wrt_dma_pg_reg_n),
 
-        // Memory. Sheet 6: RAM select. Sheet 7: ROM selects
+        // Memory
         .a              (a[19:13]),
         .xmemr_n        (xmemr_n),
         .xmemw_n        (xmemw_n),
         .reset_drv_n    (reset_drv_n),
         .rom_addr_sel_n (rom_addr_sel_n),
-        .ram_addr_sel_n (),
+        .ram_addr_sel_n (ram_addr_sel_n),
         .cs_n           (cs_n),
 
-        // RAM timing. Sheets 8 and 9: the RAM
+        // RAM timing
         .dack0          (dack0),
         .dack0_brd_n    (dack0_brd_n),
-        .ras_n          (),
-        .cas_n          (),
-        .addr_sel       ()
+        .ras_n          (ras_n),
+        .cas_n          (cas_n),
+        .addr_sel       (addr_sel)
     );
 
     // Sheet 6: DMA controller
@@ -394,15 +413,16 @@ module nexys_a7_top #(
         .xa_out         (sb7_xa),
         .xa_oe          (sb7_xa_oe),
 
-        // Sheets 8 and 12 also drive D, sheets 10 and 11 XD
-        .d_in           (sb3_d_oe ? sb3_d : 8'hFF),
+        // Sheet 12 will also drive D, sheets 10 and 11 XD
+        .d_in           (sb3_d_oe ? sb3_d :
+                         sb8_d_oe ? sb8_d : 8'hFF),
         .d_out          (sb7_d),
         .d_oe           (sb7_d_oe),
         .xd_in          (sb6_xd_oe ? sb6_xd : 8'hFF),
         .xd_out         (sb7_xd),
         .xd_oe          (sb7_xd_oe),
 
-        // Sheets 8 and 12: the system commands
+        // Sheet 12: the system commands
         .dma_aen_n      (dma_aen_n),
         .ior_n_in       (sb3_ior_n),
         .iow_n_in       (sb3_iow_n),
@@ -423,6 +443,53 @@ module nexys_a7_top #(
 
         .rom_addr_sel_n (rom_addr_sel_n),
         .cs_n           (cs_n[7:2])
+    );
+
+    // Sheet 8: RAM banks 0 and 1, and the parity check
+    sb8 u_sb8 (
+        .clock          (clock),
+
+        .a              (a[13:0]),
+        .d_in           (sb3_d_oe ? sb3_d :
+                         sb7_d_oe ? sb7_d : 8'hFF),
+        .d_out          (sb8_d),
+        .d_oe           (sb8_d_oe),
+        .xmemr_n        (xmemr_n),
+        .xmemw_n        (xmemw_n),
+
+        .ram_addr_sel_n (ram_addr_sel_n),
+        .addr_sel       (addr_sel),
+        .ras_n          (ras_n[1:0]),
+        .cas_n          (cas_n[1:0]),
+
+        .we_n           (ram_we_n),
+        .ma             (ma),
+        .md_in          (sb9_md_oe ? sb9_md : 8'hFF),
+        .md_out         (sb8_md),
+        .md_oe          (sb8_md_oe),
+        .mdp_in         (sb9_md_oe ? sb9_mdp : 1'b1),
+        .mdp_out        (sb8_mdp),
+        .mdp_oe         (sb8_mdp_oe),
+
+        // Sheet 11: parity check enable and status. Off until it exists
+        .enb_memory_pck_n   (1'b1),
+        .pck            (),
+        .pck_n          (pck_n)
+    );
+
+    // Sheet 9: RAM banks 2 and 3
+    sb9 u_sb9 (
+        .clock          (clock),
+
+        .ras_n          (ras_n[3:2]),
+        .cas_n          (cas_n[3:2]),
+        .we_n           (ram_we_n),
+        .ma             (ma),
+        .md_in          (sb8_md_oe ? sb8_md : 8'hFF),
+        .md_out         (sb9_md),
+        .mdp_in         (sb8_mdp_oe ? sb8_mdp : 1'b1),
+        .mdp_out        (sb9_mdp),
+        .md_oe          (sb9_md_oe)
     );
 
 
