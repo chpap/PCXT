@@ -58,8 +58,8 @@ module mda_vga_tb;
         .auto_fd_xt_n(), .error_n(1'b1), .init_n(), .slct_in_n()
     );
 
-    localparam logic [11:0] NORMAL = 12'h1A2;
-    localparam logic [11:0] BRIGHT = 12'h5F6;
+    localparam logic [11:0] NORMAL = 12'h0F0;
+    localparam logic [11:0] BRIGHT = 12'hAFA;
 
     mda_vga dut (.*);
 

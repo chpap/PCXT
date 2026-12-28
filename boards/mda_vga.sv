@@ -40,10 +40,10 @@
 //
 
 module mda_vga #(
-    // Colors as {red, green, blue}. These are close to the green of the 5151. For a
+    // Colors as {red, green, blue}: full green, and a paler green for bright text. For a
     // white screen use 12'hAAA and 12'hFFF
-    parameter   [11:0]  NORMAL_COLOR = 12'h1A2,
-    parameter   [11:0]  BRIGHT_COLOR = 12'h5F6
+    parameter   [11:0]  NORMAL_COLOR = 12'h0F0,
+    parameter   [11:0]  BRIGHT_COLOR = 12'hAFA
 ) (
     input   logic           clock,
 
