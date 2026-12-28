@@ -29,7 +29,7 @@ verilator --binary --timing -O3 -CFLAGS -O2 -j 0 -Wno-fatal -Wno-lint -Wno-style
     ${BIOS:+-GXU33_FILE="\"$BIOS.mem\""} \
     --top-module bios_tb --Mdir "$BUILD_DIR/obj" -I"$KF/KF8259/HDL" -I"$KF/KF8237/HDL" -I"$KF/KF8253/HDL" -I"$KF/KF8255/HDL" \
     boards/TESTBENCH/bios_tb.sv boards/TESTBENCH/xilinx_stubs.sv \
-    boards/nexys_a7_top.sv boards/sb{3,4,5,6,7,8,9,10,11,12}.sv boards/mda.v boards/mda_vga.sv boards/ps2_xt_keyboard.sv \
+    boards/nexys_a7_top.sv boards/sb{3,4,5,6,7,8,9,10,11,12}.sv boards/mda.v boards/mda_vga.sv boards/ps2_xt_keyboard.sv boards/post_card.sv \
     rtl/misc/{i8284,ls74,ls112,ls138,ls139,ls153,ls155,ls157,ls158,ls166,ls174,ls175}.sv \
     rtl/misc/{ls240,ls244,ls245,ls273,ls280,ls322,ls373,ls374,ls393,ls670}.sv \
     rtl/misc/{rom8kx8,dram16kx1,sram2114}.sv rtl/misc/crtc6845.v \

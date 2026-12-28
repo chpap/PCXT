@@ -27,6 +27,10 @@
 // The monitor goes on the VGA connector, and shows the monochrome display adapter in
 // slot J1.
 //
+// The 7-segment display shows the last two POST codes that the PC wrote to port 80h, the
+// newer one on the right. It belongs to the POST card in slot J2 (post_card.sv). IBM's
+// 5150 BIOS writes none, so the display then stays at "-- --".
+//
 // The speaker is on the audio jack.
 //
 // The keyboard goes in the USB HOST connector. The board turns it into PS/2 signals, and
@@ -59,6 +63,15 @@ module nexys_a7_top #(
     input   logic           CPU_RESETN,     // red button, low when pressed
     input   logic   [15:0]  SW,
     output  logic   [3:0]   LED,
+    output  wire            CA,             // 7-segment display, all active low
+    output  wire            CB,
+    output  wire            CC,
+    output  wire            CD,
+    output  wire            CE,
+    output  wire            CF,
+    output  wire            CG,
+    output  wire            DP,
+    output  wire    [7:0]   AN,             // AN[0] is the rightmost digit
     input   wire            PS2_CLK,
     input   wire            PS2_DATA,
     output  wire    [3:0]   VGA_R,
@@ -830,9 +843,23 @@ module nexys_a7_top #(
     assign  slot_hrq_io_ch_n[1] = 1'b1;
     assign  slot_drq[1]         = 3'b000;
 
-    // J2 to J5: empty
+    // J2: POST card. It only listens, so it is tied off below like an empty slot
+    post_card u_post_card (
+        .clock          (clock),
+
+        .a              (slot_a[9:0]),
+        .d_in           (slot_d_in[2]),
+        .aen            (slot_aen),
+        .iow_n          (slot_iow_n),
+        .reset_drv      (slot_reset_drv),
+
+        .an_n           (AN),
+        .seg_n          ({DP, CG, CF, CE, CD, CC, CB, CA})
+    );
+
+    // J2 drives nothing, and J3 to J5 are empty
     generate
-        for (genvar n = 2; n <= 5; n++) begin : g_empty_slot
+        for (genvar n = 2; n <= 5; n++) begin : g_silent_slot
             assign  slot_d_out[n]       = 8'hFF;
             assign  slot_d_oe[n]        = 1'b0;
             assign  slot_io_ch_ck_n[n]  = 1'b1;
