@@ -29,7 +29,8 @@
 //
 // The 7-segment display shows the last two POST codes that the PC wrote to port 80h, the
 // newer one on the right. It belongs to the POST card in slot J2 (post_card.sv). IBM's
-// 5150 BIOS writes none, so the display then stays at "-- --".
+// 5150 BIOS writes none, so the display then stays at "-- --". GLaBIOS writes some: see
+// scripts/build_glabios.sh. Defining GLABIOS puts it in the BIOS socket.
 //
 // The speaker is on the audio jack.
 //
@@ -54,7 +55,11 @@ module nexys_a7_top #(
     parameter   XU30_FILE       = "5700027.u30.mem",
     parameter   XU31_FILE       = "5700035.u31.mem",
     parameter   XU32_FILE       = "5700043.u32.mem",
+`ifdef GLABIOS
+    parameter   XU33_FILE       = "glabios.u33.mem",
+`else
     parameter   XU33_FILE       = "5700051.u33.mem",
+`endif
 
     // The character generator on the monochrome display adapter
     parameter   MDA_U33_FILE    = "5788005.mda.u33.mem"
