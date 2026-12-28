@@ -129,6 +129,7 @@ module nexys_a7_top #(
     // reads of missing devices return FF. All four RAM banks are installed (64 KB).
     //
     // Clocks, reset and CPU
+    wire            pclk;
     wire            clk88;
     wire            clk;
     wire            dclk_posedge;
@@ -153,8 +154,13 @@ module nexys_a7_top #(
     wire            dack0;
     wire            dack0_brd_n;
 
+    // Timer
+    wire            irq0;
+    wire            drq0;
+
     // Decodes
     wire            intr_cs_n;
+    wire            tc_cs_n;
     wire            dma_cs_n;
     wire            wrt_nmi_reg_n;
     wire            wrt_dma_pg_reg_n;
@@ -208,6 +214,8 @@ module nexys_a7_top #(
     wire    [7:0]   sb9_md;
     wire            sb9_md_oe;
     wire            sb9_mdp;
+    wire    [7:0]   sb10_xd;
+    wire            sb10_xd_oe;
 
     // Address bus. It reads all ones when nothing drives it.
     wire    [19:0]  a = sb6_a_oe ? sb6_a :
@@ -222,8 +230,9 @@ module nexys_a7_top #(
     wire            xmemw_n = sb7_xmemw_n & sb6_xmemw_n;
     wire    [9:0]   xa      = {sb7_xa[9:8], sb7_xa_oe ? sb7_xa[7:0] :
                                             sb6_xa_oe ? sb6_xa : 8'hFF};
-    wire    [7:0]   xd      = sb7_xd_oe ? sb7_xd :
-                              sb6_xd_oe ? sb6_xd : 8'hFF;
+    wire    [7:0]   xd      = sb7_xd_oe  ? sb7_xd :
+                              sb6_xd_oe  ? sb6_xd :
+                              sb10_xd_oe ? sb10_xd : 8'hFF;
 
     // Sheet 3: 8088, 8284A, 8288, 8259A and the bus latches
     sb3 u_sb3 (
@@ -232,7 +241,7 @@ module nexys_a7_top #(
 
         .pwr_good       (pwr_good),
         .osc            (),
-        .pclk           (),
+        .pclk           (pclk),
         .clk88          (clk88),
         .clk88_posedge  (),
         .clk88_negedge  (),
@@ -249,7 +258,7 @@ module nexys_a7_top #(
         .np_npi         (np_npi),
 
         // Sheets 10, 11 and 12: interrupt requests
-        .irq            (8'h00),
+        .irq            ({7'b0000000, irq0}),
 
         // 8259A register access
         .intr_cs_n      (intr_cs_n),
@@ -322,13 +331,13 @@ module nexys_a7_top #(
     sb5 u_sb5 (
         .clock          (clock),
 
-        // I/O. Sheets 10 and 11: timer and PPI selects
+        // I/O. Sheet 11: PPI select
         .xa             (xa[9:5]),
         .aen_n          (aen_n),
         .xiow_n         (xiow_n),
         .dma_cs_n       (dma_cs_n),
         .intr_cs_n      (intr_cs_n),
-        .tc_cs_n        (),
+        .tc_cs_n        (tc_cs_n),
         .ppi_cs_n       (),
         .wrt_nmi_reg_n  (wrt_nmi_reg_n),
         .wrt_dma_pg_reg_n   (wrt_dma_pg_reg_n),
@@ -363,8 +372,8 @@ module nexys_a7_top #(
         .dma_aen_n      (dma_aen_n),
         .hrq_dma_n      (hrq_dma_n),
 
-        // Channels. Sheet 10: refresh request. Sheet 12: the I/O channel
-        .drq            (4'b0000),
+        // Channels. Channel 0 is the refresh. Sheet 12: the I/O channel
+        .drq            ({3'b000, drq0}),
         .dack0          (dack0),
         .dack0_brd_n    (dack0_brd_n),
         .dack_n         (),
@@ -413,12 +422,13 @@ module nexys_a7_top #(
         .xa_out         (sb7_xa),
         .xa_oe          (sb7_xa_oe),
 
-        // Sheet 12 will also drive D, sheets 10 and 11 XD
+        // Sheet 12 will also drive D, sheet 11 XD
         .d_in           (sb3_d_oe ? sb3_d :
                          sb8_d_oe ? sb8_d : 8'hFF),
         .d_out          (sb7_d),
         .d_oe           (sb7_d_oe),
-        .xd_in          (sb6_xd_oe ? sb6_xd : 8'hFF),
+        .xd_in          (sb6_xd_oe  ? sb6_xd :
+                         sb10_xd_oe ? sb10_xd : 8'hFF),
         .xd_out         (sb7_xd),
         .xd_oe          (sb7_xd_oe),
 
@@ -490,6 +500,37 @@ module nexys_a7_top #(
         .mdp_in         (sb8_mdp_oe ? sb8_mdp : 1'b1),
         .mdp_out        (sb9_mdp),
         .md_oe          (sb9_md_oe)
+    // Sheet 10: timer, speaker and cassette
+    sb10 u_sb10 (
+        .clock          (clock),
+
+        .pclk           (pclk),
+        .reset_drv_n    (reset_drv_n),
+
+        .tc_cs_n        (tc_cs_n),
+        .xior_n         (xior_n),
+        .xiow_n         (xiow_n),
+        .xa             (xa[1:0]),
+        .xd_in          (xd),
+        .xd_out         (sb10_xd),
+        .xd_oe          (sb10_xd_oe),
+
+        .irq0           (irq0),
+        .t_c_2_out      (),
+
+        .dack0_brd_n    (dack0_brd_n),
+        .drq0           (drq0),
+
+        // Sheet 11: the PPI, which controls the speaker and the cassette. The
+        // connectors have no pins on the FPGA board until then.
+        .tim_2_gate_spk (1'b0),
+        .spkr_data      (1'b0),
+        .motor_off      (1'b1),
+        .cass_data_in   (),
+        .speaker        (),
+        .cassette_data_in   (1'b0),
+        .cassette_data_out  (),
+        .cassette_motor_on  ()
     );
 
 
