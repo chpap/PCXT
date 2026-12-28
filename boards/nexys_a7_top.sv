@@ -112,8 +112,9 @@ module nexys_a7_top #(
     // System board
     //
     // Signals from sheets that do not exist yet are tied to inactive levels, and
-    // with no memory every read returns FF. Sheet 7 buffers CLK88 and the command
-    // lines (CLK, XIOR, XIOW, XMEMR). Until it exists they are connected directly.
+    // with no memory every read returns FF. Sheet 7 buffers CLK88, the command
+    // lines, the low address lines and the data bus (CLK, XIOR, XIOW, XMEMR, XMEMW,
+    // XA, XD). Until it exists they are connected directly.
     //
     wire            clk88;
     wire            pc_reset;
@@ -126,9 +127,17 @@ module nexys_a7_top #(
     wire            aen_brd;
     wire            aen_n;
     wire            ale;
+    wire            reset_drv_n;
+    wire            intr_cs_n;
+    wire            wrt_nmi_reg_n;
+    wire    [19:0]  a;
+    wire    [7:0]   sb3_d;
+    wire            sb3_d_oe;
+    wire    [7:0]   d = sb3_d_oe ? sb3_d : 8'hFF;
     wire            iow_n;
     wire            ior_n;
     wire            memr_n;
+    wire            memw_n;
 
     // Sheet 3: 8088, 8284A, 8288, 8259A and the bus latches
     sb3 u_sb3 (
@@ -157,20 +166,20 @@ module nexys_a7_top #(
         .irq            (8'h00),
 
         // Sheets 5 and 7: 8259A register access
-        .intr_cs_n      (1'b1),
+        .intr_cs_n      (intr_cs_n),
         .xior_n         (ior_n),
         .xiow_n         (iow_n),
-        .xa0            (1'b0),
+        .xa0            (a[0]),
 
         // Address, data and command buses
-        .a              (),
+        .a              (a),
         .a_oe           (),
         .ale            (ale),
         .d_in           (8'hFF),
-        .d_out          (),
-        .d_oe           (),
+        .d_out          (sb3_d),
+        .d_oe           (sb3_d_oe),
         .iow_n          (iow_n),
-        .memw_n         (),
+        .memw_n         (memw_n),
         .ior_n          (ior_n),
         .memr_n         (memr_n)
     );
@@ -187,7 +196,7 @@ module nexys_a7_top #(
 
         .reset          (pc_reset),
         .reset_drv      (),
-        .reset_drv_n    (),
+        .reset_drv_n    (reset_drv_n),
         .run            (),
 
         // Wait states. Sheet 6: refresh. Sheet 12: I/O CH RDY
@@ -216,10 +225,42 @@ module nexys_a7_top #(
         .pck_n          (1'b1),
         .io_ch_ck_n     (1'b1),
         .enable_io_ck_n (1'b1),
-        .xd7            (1'b0),
-        .wrt_nmi_reg_n  (1'b1),
+        .xd7            (d[7]),
+        .wrt_nmi_reg_n  (wrt_nmi_reg_n),
         .io_ch_ck       (),
         .nmi            (nmi)
+    );
+
+    // Sheet 5: I/O, ROM and RAM decodes, RAM timing
+    sb5 u_sb5 (
+        .clock          (clock),
+
+        // I/O. Sheets 6, 10 and 11: DMA, timer and PPI selects
+        .xa             (a[9:5]),
+        .aen_n          (aen_n),
+        .xiow_n         (iow_n),
+        .dma_cs_n       (),
+        .intr_cs_n      (intr_cs_n),
+        .tc_cs_n        (),
+        .ppi_cs_n       (),
+        .wrt_nmi_reg_n  (wrt_nmi_reg_n),
+        .wrt_dma_pg_reg_n   (),
+
+        // Memory. Sheets 6 and 7: RAM and ROM selects
+        .a              (a[19:13]),
+        .xmemr_n        (memr_n),
+        .xmemw_n        (memw_n),
+        .reset_drv_n    (reset_drv_n),
+        .rom_addr_sel_n (),
+        .ram_addr_sel_n (),
+        .cs_n           (),
+
+        // RAM timing. Sheet 6: refresh. Sheets 8 and 9: the RAM
+        .dack0          (1'b0),
+        .dack0_brd_n    (1'b1),
+        .ras_n          (),
+        .cas_n          (),
+        .addr_sel       ()
     );
 
 

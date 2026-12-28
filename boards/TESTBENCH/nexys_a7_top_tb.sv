@@ -1,5 +1,5 @@
 //
-// Nexys A7 top level: clocks, reset, POWER GOOD, and the 8088 starting up and yielding to DMA.
+// Nexys A7 top level: clocks, reset, POWER GOOD, and the 8088 fetching from ROM and yielding to DMA.
 //
 //   ./run_nexys_a7_top_tb.sh
 //
@@ -69,6 +69,16 @@ module nexys_a7_top_tb;
 
     always @(posedge dut.ale) bus_cycles = bus_cycles + 1;
 
+    // The address and ROM select of the first memory read after power-up
+    integer     first_a = -1;
+    integer     first_cs_n = -1;
+
+    always @(negedge dut.clock)
+        if (first_a < 0 && !dut.memr_n && dut.pwr_good) begin
+            first_a    = dut.a;
+            first_cs_n = dut.u_sb5.cs_n;
+        end
+
     initial begin
         #400;
         check(dut.reset, 1, "reset before lock");
@@ -91,6 +101,8 @@ module nexys_a7_top_tb;
         // The 8088 comes out of reset and starts fetching
         repeat (2000) @(negedge dut.clock);
         check(bus_cycles > 10, 1, "8088 runs bus cycles");
+        check(first_a, 20'hFFFF0, "first fetch address");
+        check(first_cs_n, 8'h7F, "sheet 5 selects the last ROM for the first fetch");
 
         // A hold request makes the 8088 give up the bus, and it carries on after.
         // This goes through both sheets, so it checks the wiring between them.
