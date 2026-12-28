@@ -61,6 +61,7 @@ set sources [concat \
     $repo/rtl/8088/mcl86_ucode.sv \
     $repo/rtl/8088/mcl86_adder.sv \
     $kf/KF8288/HDL/KF8288.sv \
+    $kf/KFPS2KB/HDL/KFPS2KB_Shift_Register.sv \
     [glob $kf/KF8259/HDL/*.sv $kf/KF8237/HDL/*.sv $kf/KF8253/HDL/*.sv $kf/KF8255/HDL/*.sv]]
 
 # Example instances that belong to the vendored cores

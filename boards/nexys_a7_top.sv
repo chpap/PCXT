@@ -27,8 +27,10 @@
 // The monitor goes on the VGA connector, and shows the monochrome display adapter in
 // slot J1.
 //
-// The speaker is on the audio jack. There is no keyboard yet: the USB port gives PS/2
-// signals, which sheet 11 does not understand.
+// The speaker is on the audio jack.
+//
+// The keyboard goes in the USB HOST connector. The board turns it into PS/2 signals, and
+// ps2_xt_keyboard turns those into what the PC's own keyboard sends.
 //
 // Pins are in nexys_a7.xdc. Bench: boards/TESTBENCH/nexys_a7_top_tb.sv
 //
@@ -57,6 +59,8 @@ module nexys_a7_top #(
     input   logic           CPU_RESETN,     // red button, low when pressed
     input   logic   [15:0]  SW,
     output  logic   [3:0]   LED,
+    input   wire            PS2_CLK,
+    input   wire            PS2_DATA,
     output  wire    [3:0]   VGA_R,
     output  wire    [3:0]   VGA_G,
     output  wire    [3:0]   VGA_B,
@@ -229,6 +233,10 @@ module nexys_a7_top #(
     wire            enb_ram_pck_n;
     wire            enable_io_ck_n;
     wire            speaker;
+    wire            kbd_clk_in;
+    wire            kbd_clk_low;
+    wire            kbd_data_in;
+    wire            kbd_data_low;
 
     // Decodes
     wire            intr_cs_n;
@@ -658,12 +666,28 @@ module nexys_a7_top #(
         .sw1            (sw_sync[7:0]),
         .sw2            (sw_sync[15:8]),
 
-        // Nothing plugged into the keyboard connector: the pull-ups hold both lines
-        .kbd_clk_in     (1'b1),
-        .kbd_clk_low    (),
-        .kbd_data_in    (1'b1),
-        .kbd_data_low   (),
+        // The keyboard does not use its reset line
+        .kbd_clk_in     (kbd_clk_in),
+        .kbd_clk_low    (kbd_clk_low),
+        .kbd_data_in    (kbd_data_in),
+        .kbd_data_low   (kbd_data_low),
         .kbd_reset_n    ()
+    );
+
+
+    //
+    // Keyboard, plugged into J7 on sheet 11. It runs on the FPGA's reset because a real
+    // one does not see the PC's.
+    //
+    ps2_xt_keyboard u_keyboard (
+        .clock          (clock),
+        .reset          (reset),
+        .ps2_clk        (PS2_CLK),
+        .ps2_data       (PS2_DATA),
+        .kbd_clk_in     (kbd_clk_in),
+        .kbd_clk_low    (kbd_clk_low),
+        .kbd_data_in    (kbd_data_in),
+        .kbd_data_low   (kbd_data_low)
     );
 
 

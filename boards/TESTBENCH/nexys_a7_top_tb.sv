@@ -31,6 +31,8 @@ module nexys_a7_top_tb;
         .CPU_RESETN (button_n),
         .SW         (16'h1FC3),
         .LED        (led),
+        .PS2_CLK    (1'b1),
+        .PS2_DATA   (1'b1),
         .VGA_R      (),
         .VGA_G      (),
         .VGA_B      (),
