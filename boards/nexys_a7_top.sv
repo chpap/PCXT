@@ -21,8 +21,13 @@
 //   SW[0] to SW[7]     block 1, switches 1 to 8
 //   SW[8] to SW[15]    block 2, switches 1 to 8
 //
-// For 64 KB of RAM, a monochrome display and no diskette drives, put up SW[0], SW[1]
-// and SW[6] to SW[11], and leave the others down. The BIOS reads them after a reset.
+// For 64 KB of RAM, a monochrome display and one diskette drive, put up SW[1] and SW[6] to
+// SW[11], and leave the others down. For two drives, put SW[6] down too. For none, put
+// SW[0] and SW[6] up: the PC then goes straight to BASIC. The BIOS reads the switches after
+// a reset.
+//
+// The diskettes are images on an SD card, which scripts/make_sd_image.sh makes. The PC
+// boots from drive A. The diskette drive adapter is in slot J3.
 //
 // The monitor goes on the VGA connector, and shows the monochrome display adapter in
 // slot J1.
@@ -67,7 +72,7 @@ module nexys_a7_top #(
     input   logic           CLK100MHZ,
     input   logic           CPU_RESETN,     // red button, low when pressed
     input   logic   [15:0]  SW,
-    output  logic   [3:0]   LED,
+    output  logic   [6:0]   LED,
     output  wire            CA,             // 7-segment display, all active low
     output  wire            CB,
     output  wire            CC,
@@ -85,7 +90,11 @@ module nexys_a7_top #(
     output  wire            VGA_HS,
     output  wire            VGA_VS,
     output  wire            AUD_PWM,        // open drain
-    output  wire            AUD_SD          // 1 = amplifier on
+    output  wire            AUD_SD,         // 1 = amplifier on
+    output  wire            SD_RESET,       // 1 = the card has no power
+    output  wire            SD_SCK,
+    output  wire            SD_CMD,         // to the card
+    inout   wire    [3:0]   SD_DAT          // [0] from the card, [3] card select
 );
 
     //
@@ -722,6 +731,8 @@ module nexys_a7_top #(
     wire            slot_clk;
     wire            slot_aen;
     wire            slot_reset_drv;
+    wire            slot_t_c;
+    wire    [3:0]   slot_dack_n;
     wire    [7:0]   slot_d_in           [1:5];
     wire    [7:0]   slot_d_out          [1:5];
     wire            slot_d_oe           [1:5];
@@ -770,10 +781,10 @@ module nexys_a7_top #(
         .slot_memw_n        (slot_memw_n),
         .slot_clk           (slot_clk),
         .slot_osc           (),
-        .slot_t_c           (),
+        .slot_t_c           (slot_t_c),
         .slot_aen           (slot_aen),
         .slot_reset_drv     (slot_reset_drv),
-        .slot_dack_n        (),
+        .slot_dack_n        (slot_dack_n),
         .slot_ale           (),
 
         .slot_d_in          (slot_d_in),
@@ -862,9 +873,82 @@ module nexys_a7_top #(
         .seg_n          ({DP, CG, CF, CE, CD, CC, CB, CA})
     );
 
-    // J2 drives nothing, and J3 to J5 are empty
+    // J3: diskette drive adapter
+    wire            fdd_irq6;
+    wire            fdd_irq6_oe;
+    wire            fdd_drq2;
+    wire    [4:1]   fdd_drive_select_n;
+    wire            fdd_step_n;
+    wire            fdd_direction_n;
+    wire            fdd_select_head_1_n;
+    wire            fdd_track_0_n;
+    wire            fdd_write_protect_n;
+    wire    [6:0]   fdd_track;
+    wire    [7:0]   fdd_sectors;
+    wire            fdd_start;
+    wire            fdd_write_sector;
+    wire    [7:0]   fdd_sector;
+    wire            fdd_busy;
+    wire            fdd_done;
+    wire            fdd_error;
+    wire    [8:0]   fdd_buffer_address;
+    wire    [7:0]   fdd_buffer_wdata;
+    wire            fdd_buffer_write;
+    wire    [7:0]   fdd_buffer_rdata;
+
+    diskette_adapter u_diskette_adapter (
+        .clock              (clock),
+
+        .a                  (slot_a[9:0]),
+        .d_in               (slot_d_in[3]),
+        .d_out              (slot_d_out[3]),
+        .d_oe               (slot_d_oe[3]),
+        .aen                (slot_aen),
+        .ior_n              (slot_ior_n),
+        .iow_n              (slot_iow_n),
+        .reset_drv          (slot_reset_drv),
+        .t_c                (slot_t_c),
+        .dack2_n            (slot_dack_n[2]),
+        .drq2               (fdd_drq2),
+        .irq6               (fdd_irq6),
+        .irq6_oe            (fdd_irq6_oe),
+
+        .drive_select_n     (fdd_drive_select_n),
+        .motor_enable_n     (),
+        .step_n             (fdd_step_n),
+        .direction_n        (fdd_direction_n),
+        .select_head_1_n    (fdd_select_head_1_n),
+
+        // J1, for drives C and D, is empty
+        .p2_write_protect_n (fdd_write_protect_n),
+        .p2_track_0_n       (fdd_track_0_n),
+        .j1_write_protect_n (1'b1),
+        .j1_track_0_n       (1'b1),
+
+        .track              (fdd_track),
+        .sectors            (fdd_sectors),
+        .start              (fdd_start),
+        .write_sector       (fdd_write_sector),
+        .sector             (fdd_sector),
+        .busy               (fdd_busy),
+        .done               (fdd_done),
+        .error              (fdd_error),
+        .buffer_address     (fdd_buffer_address),
+        .buffer_wdata       (fdd_buffer_wdata),
+        .buffer_write       (fdd_buffer_write),
+        .buffer_rdata       (fdd_buffer_rdata)
+    );
+
+    assign  slot_irq[3]         = {1'b0, fdd_irq6, 4'b0000};
+    assign  slot_irq_oe[3]      = {1'b0, fdd_irq6_oe, 4'b0000};
+    assign  slot_drq[3]         = {1'b0, fdd_drq2, 1'b0};
+    assign  slot_io_ch_ck_n[3]  = 1'b1;
+    assign  slot_io_ch_rdy[3]   = 1'b1;
+    assign  slot_hrq_io_ch_n[3] = 1'b1;
+
+    // J2 drives nothing, and J4 and J5 are empty
     generate
-        for (genvar n = 2; n <= 5; n++) begin : g_silent_slot
+        for (genvar n = 2; n <= 5; n++) if (n != 3) begin : g_silent_slot
             assign  slot_d_out[n]       = 8'hFF;
             assign  slot_d_oe[n]        = 1'b0;
             assign  slot_io_ch_ck_n[n]  = 1'b1;
@@ -875,6 +959,49 @@ module nexys_a7_top #(
             assign  slot_drq[n]         = 3'b000;
         end
     endgenerate
+
+
+    //
+    // Diskette drives A and B: images on the SD card, which is used in SPI mode. It runs on
+    // the FPGA's reset, so that resetting the PC does not cut a write short.
+    //
+    wire            sd_ready;
+
+    sd_diskette u_sd_diskette (
+        .clock              (clock),
+        .reset              (reset),
+
+        .drive_select_n     (fdd_drive_select_n[2:1]),
+        .step_n             (fdd_step_n),
+        .direction_n        (fdd_direction_n),
+        .select_head_1_n    (fdd_select_head_1_n),
+        .track_0_n          (fdd_track_0_n),
+        .write_protect_n    (fdd_write_protect_n),
+
+        .track              (fdd_track),
+        .sectors            (fdd_sectors),
+        .start              (fdd_start),
+        .write_sector       (fdd_write_sector),
+        .sector             (fdd_sector),
+        .busy               (fdd_busy),
+        .done               (fdd_done),
+        .error              (fdd_error),
+        .buffer_address     (fdd_buffer_address),
+        .buffer_wdata       (fdd_buffer_wdata),
+        .buffer_write       (fdd_buffer_write),
+        .buffer_rdata       (fdd_buffer_rdata),
+
+        .ready              (sd_ready),
+
+        .sd_power_n         (SD_RESET),
+        .sd_sck             (SD_SCK),
+        .sd_cs_n            (SD_DAT[3]),
+        .sd_mosi            (SD_CMD),
+        .sd_miso            (SD_DAT[0])
+    );
+
+    // SPI mode does not use these. The pins have pull-ups
+    assign  SD_DAT[2:0] = 3'bzzz;
 
 
     //
@@ -911,6 +1038,9 @@ module nexys_a7_top #(
     //   1   POWER GOOD
     //   2   blinks at about 0.75 Hz, counted from clock
     //   3   blinks while the 8088 runs bus cycles, counted from ALE
+    //   4   an SD card with diskette images is in the slot
+    //   5   the light of diskette drive A
+    //   6   the light of diskette drive B
     //
     logic   [25:0]  blink_count = 26'd0;
 
@@ -926,6 +1056,6 @@ module nexys_a7_top #(
             ale_count <= ale_count + 1'b1;
     end
 
-    assign  LED = {ale_count[20], blink_count[25], pwr_good, ~reset};
+    assign  LED = {~fdd_drive_select_n[2:1], sd_ready, ale_count[20], blink_count[25], pwr_good, ~reset};
 
 endmodule
