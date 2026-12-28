@@ -3,7 +3,7 @@
 // TOP LEVEL FOR THE DIGILENT NEXYS A7 (ARTIX-7, FORMERLY NEXYS 4 DDR)
 //
 // This file holds what the FPGA board has to provide in place of the PC's
-// power supply. The system board sheets (boards/sb*.sv) are to be instantiated
+// power supply. The system board sheets (boards/sb*.sv) are instantiated
 // here. The 14.31818 MHz crystal is part of sheet 3, so it is not made here.
 //
 //   clock      50 MHz, for all the board logic
@@ -23,7 +23,7 @@ module nexys_a7_top #(
 ) (
     input   logic           CLK100MHZ,
     input   logic           CPU_RESETN,     // red button, low when pressed
-    output  logic   [2:0]   LED
+    output  logic   [3:0]   LED
 );
 
     //
@@ -109,12 +109,56 @@ module nexys_a7_top #(
 
 
     //
-    // System board
+    // System board, sheet 3: 8088, 8284A, 8288, 8259A and the bus latches
     //
-    // TODO: instantiate sb3 (CPU, 8284A, 8288, bus latches) here once it is on
-    // main. It takes clock, core_clock and pwr_good. Inputs from sheets that do not
-    // exist yet are tied to their inactive levels.
+    // The sheets it connects to do not exist yet. Their signals are tied to
+    // inactive levels, and with no memory every read returns FF.
     //
+    wire            ale;
+
+    sb3 u_sb3 (
+        .clock          (clock),
+        .core_clock     (core_clock),
+
+        .pwr_good       (pwr_good),
+        .osc            (),
+        .pclk           (),
+        .clk88          (),
+        .clk88_posedge  (),
+        .clk88_negedge  (),
+        .reset          (),
+
+        // Sheet 4: wait states, DMA arbitration, NMI
+        .dma_wait_n     (1'b1),
+        .rdy_n_wait     (1'b0),
+        .aen_brd        (1'b0),
+        .aen_n          (1'b1),
+        .s_n            (),
+        .lock_n         (),
+        .nmi            (1'b0),
+        .np_npi         (),
+
+        // Sheets 10, 11 and 12: interrupt requests
+        .irq            (8'h00),
+
+        // Sheets 5 and 7: 8259A register access
+        .intr_cs_n      (1'b1),
+        .xior_n         (1'b1),
+        .xiow_n         (1'b1),
+        .xa0            (1'b0),
+
+        // Address, data and command buses
+        .a              (),
+        .a_oe           (),
+        .ale            (ale),
+        .d_in           (8'hFF),
+        .d_out          (),
+        .d_oe           (),
+        .iow_n          (),
+        .memw_n         (),
+        .ior_n          (),
+        .memr_n         ()
+    );
 
 
     //
@@ -123,12 +167,22 @@ module nexys_a7_top #(
     //   0   clock is running and out of reset
     //   1   POWER GOOD
     //   2   blinks at about 0.75 Hz, counted from clock
+    //   3   blinks while the 8088 runs bus cycles, counted from ALE
     //
     logic   [25:0]  blink_count = 26'd0;
 
     always_ff @(posedge clock)
         blink_count <= blink_count + 1'b1;
 
-    assign  LED = {blink_count[25], pwr_good, ~reset};
+    logic   [20:0]  ale_count = 21'd0;
+    logic           prev_ale = 1'b0;
+
+    always_ff @(posedge clock) begin
+        prev_ale <= ale;
+        if (ale & ~prev_ale)
+            ale_count <= ale_count + 1'b1;
+    end
+
+    assign  LED = {ale_count[20], blink_count[25], pwr_good, ~reset};
 
 endmodule
