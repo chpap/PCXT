@@ -11,7 +11,8 @@ module MMCME2_BASE #(
     parameter       DIVCLK_DIVIDE       = 1,
     parameter real  CLKFBOUT_MULT_F     = 5.0,
     parameter real  CLKOUT0_DIVIDE_F    = 1.0,
-    parameter       CLKOUT1_DIVIDE      = 1
+    parameter       CLKOUT1_DIVIDE      = 1,
+    parameter       CLKOUT2_DIVIDE      = 1
 ) (
     input   CLKIN1, CLKFBIN, PWRDWN, RST,
     output  CLKFBOUT, CLKFBOUTB,
@@ -21,14 +22,17 @@ module MMCME2_BASE #(
 );
     reg     out0 = 1'b0;
     reg     out1 = 1'b0;
+    reg     out2 = 1'b0;
     reg     lock = 1'b0;
 
     always #(CLKIN1_PERIOD * DIVCLK_DIVIDE * CLKOUT0_DIVIDE_F / CLKFBOUT_MULT_F / 2.0) out0 = ~out0;
     always #(CLKIN1_PERIOD * DIVCLK_DIVIDE * CLKOUT1_DIVIDE / CLKFBOUT_MULT_F / 2.0) out1 = ~out1;
+    always #(CLKIN1_PERIOD * DIVCLK_DIVIDE * CLKOUT2_DIVIDE / CLKFBOUT_MULT_F / 2.0) out2 = ~out2;
     initial #500 lock = 1'b1;
 
     assign  CLKOUT0  = out0;
     assign  CLKOUT1  = out1;
+    assign  CLKOUT2  = out2;
     assign  CLKFBOUT = CLKIN1;
     assign  LOCKED   = lock;
 endmodule

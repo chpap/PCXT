@@ -31,6 +31,11 @@ module nexys_a7_top_tb;
         .CPU_RESETN (button_n),
         .SW         (16'h1FC3),
         .LED        (led),
+        .VGA_R      (),
+        .VGA_G      (),
+        .VGA_B      (),
+        .VGA_HS     (),
+        .VGA_VS     (),
         .AUD_PWM    (),
         .AUD_SD     ()
     );

@@ -8,8 +8,9 @@
 // loop of repeated accesses is printed once with a count. Memory accesses between two
 // lines are printed as a total for each area. Every read from ROM and RAM is checked.
 //
-// There is no display yet, so the bench keeps what the BIOS writes to the two display
-// buffers, and prints the text at the end.
+// The bench keeps what the BIOS writes to the two display buffers, and prints the text at
+// the end. It also saves the last whole picture on the VGA pins as vga.ppm in the build
+// directory.
 //
 // +ms=N stops after N ms of PC time (default 20000).
 //
@@ -27,6 +28,8 @@ module bios_tb #(
     logic       clk100 = 1'b0;
     wire [3:0]  led;
     logic [15:0] sw = 16'h1FC3;
+    wire [3:0]  vga_r, vga_g, vga_b;
+    wire        vga_hs, vga_vs;
 
     initial void'($value$plusargs("sw=%h", sw));
 
@@ -38,6 +41,11 @@ module bios_tb #(
         .CPU_RESETN (1'b1),
         .SW         (sw),
         .LED        (led),
+        .VGA_R      (vga_r),
+        .VGA_G      (vga_g),
+        .VGA_B      (vga_b),
+        .VGA_HS     (vga_hs),
+        .VGA_VS     (vga_vs),
         .AUD_PWM    (),
         .AUD_SD     ()
     );
@@ -127,11 +135,49 @@ module bios_tb #(
         end
     endtask
 
+    //
+    // The monitor: 720 x 400, found from the syncs like a real one does. The picture
+    // starts 162 pixels after the start of a horizontal sync, and 37 lines after the
+    // start of a vertical one.
+    //
+    logic [11:0]    drawing [0:720*400-1];
+    logic [11:0]    picture [0:720*400-1];
+    int             pixel = 0, line = 0, pictures = 0;
+    logic           p_vga_hs = 1, p_vga_vs = 0;
+
+    always @(posedge dut.vga_clock) begin
+        p_vga_hs <= vga_hs;
+        p_vga_vs <= vga_vs;
+        pixel    <= pixel + 1;
+        if (!vga_hs && p_vga_hs) begin
+            pixel <= 1;
+            line  <= line + 1;
+        end
+        if (vga_vs && !p_vga_vs) begin
+            line     <= 0;
+            picture  <= drawing;
+            pictures <= pictures + 1;
+        end
+        if (pixel >= 162 && pixel < 882 && line >= 37 && line < 437)
+            drawing[(line - 37) * 720 + pixel - 162] <= {vga_r, vga_g, vga_b};
+    end
+
+    task save_picture();
+        int file;
+        file = $fopen("vga.ppm", "w");
+        $fdisplay(file, "P3 720 400 15");
+        for (int i = 0; i < 720 * 400; i++)
+            $fdisplay(file, "%0d %0d %0d", picture[i][11:8], picture[i][7:4], picture[i][3:0]);
+        $fclose(file);
+        $display("%0d pictures on the VGA pins, the last one is in vga.ppm", pictures);
+    endtask
+
     task finish(input string how);
         flush();
         $display("%9.1f us  %s, last ROM read %05Xh", clk_count * 0.2095238, how, fetch_a);
         print_screen(0);
         print_screen(1);
+        save_picture();
         $display("%0d ROM reads, %0d RAM writes and %0d RAM reads, %0d of the reads wrong",
                  rom_reads, ram_writes, ram_reads, errors);
         $display("%0d of the 8192 BIOS bytes and %0d of the 65536 RAM bytes were read",

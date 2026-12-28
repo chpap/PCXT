@@ -8,6 +8,7 @@
 //
 //   clock      50 MHz, for all the board logic
 //   core_clock 100 MHz, edge-aligned with clock, for the 8088 core
+//   vga_clock  28.369 MHz, for the VGA picture. Not related to clock
 //   reset      active high, FPGA housekeeping: high until the MMCM locks. The
 //              PC's own RESET comes from the 8284A, not from this
 //   pwr_good   POWER GOOD from the power supply; pressing CPU RESET drops it,
@@ -22,6 +23,9 @@
 //
 // For 64 KB of RAM, a monochrome display and no diskette drives, put up SW[0], SW[1]
 // and SW[6] to SW[12], and leave the others down. The BIOS reads them after a reset.
+//
+// The monitor goes on the VGA connector, and shows the monochrome display adapter in
+// slot J1.
 //
 // The speaker is on the audio jack. There is no keyboard yet: the USB port gives PS/2
 // signals, which sheet 11 does not understand.
@@ -53,37 +57,46 @@ module nexys_a7_top #(
     input   logic           CPU_RESETN,     // red button, low when pressed
     input   logic   [15:0]  SW,
     output  logic   [3:0]   LED,
+    output  wire    [3:0]   VGA_R,
+    output  wire    [3:0]   VGA_G,
+    output  wire    [3:0]   VGA_B,
+    output  wire            VGA_HS,
+    output  wire            VGA_VS,
     output  wire            AUD_PWM,        // open drain
     output  wire            AUD_SD          // 1 = amplifier on
 );
 
     //
-    // 100 MHz -> 50 MHz and 100 MHz, from one MMCM so that their edges line up
+    // 100 MHz -> 50 MHz and 100 MHz, from one MMCM so that their edges line up, and
+    // the VGA clock. Only CLKOUT0 can divide by a fraction.
     //
     wire    clkfb_out;
     wire    clkfb;
     wire    clock_mmcm;
     wire    core_clock_mmcm;
+    wire    vga_clock_mmcm;
     wire    clock;
     wire    core_clock;
+    wire    vga_clock;
     wire    locked;
 
     MMCME2_BASE #(
         .CLKIN1_PERIOD      (10.0),
         .DIVCLK_DIVIDE      (1),
         .CLKFBOUT_MULT_F    (10.0),         // VCO at 1000 MHz
-        .CLKOUT0_DIVIDE_F   (20.0),
-        .CLKOUT1_DIVIDE     (10)
+        .CLKOUT0_DIVIDE_F   (35.25),        // 28.369 MHz
+        .CLKOUT1_DIVIDE     (10),
+        .CLKOUT2_DIVIDE     (20)
     ) u_mmcm (
         .CLKIN1     (CLK100MHZ),
         .CLKFBIN    (clkfb),
         .CLKFBOUT   (clkfb_out),
         .CLKFBOUTB  (),
-        .CLKOUT0    (clock_mmcm),
+        .CLKOUT0    (vga_clock_mmcm),
         .CLKOUT0B   (),
         .CLKOUT1    (core_clock_mmcm),
         .CLKOUT1B   (),
-        .CLKOUT2    (),
+        .CLKOUT2    (clock_mmcm),
         .CLKOUT2B   (),
         .CLKOUT3    (),
         .CLKOUT3B   (),
@@ -98,6 +111,7 @@ module nexys_a7_top #(
     BUFG u_bufg_fb          (.I(clkfb_out),       .O(clkfb));
     BUFG u_bufg_clock       (.I(clock_mmcm),      .O(clock));
     BUFG u_bufg_core_clock  (.I(core_clock_mmcm), .O(core_clock));
+    BUFG u_bufg_vga_clock   (.I(vga_clock_mmcm),  .O(vga_clock));
 
 
     //
@@ -805,6 +819,26 @@ module nexys_a7_top #(
             assign  slot_drq[n]         = 3'b000;
         end
     endgenerate
+
+
+    //
+    // Monitor: the card's 18.4 kHz picture, converted to VGA
+    //
+    mda_vga u_mda_vga (
+        .clock          (clock),
+        .dotclk         (mda_dotclk),
+        .video          (mda_video),
+        .high_light     (mda_high_light),
+        .horiz_drive    (mda_horiz_drive),
+        .vert_drive_n   (mda_vert_drive_n),
+
+        .vga_clock      (vga_clock),
+        .vga_r          (VGA_R),
+        .vga_g          (VGA_G),
+        .vga_b          (VGA_B),
+        .vga_hs         (VGA_HS),
+        .vga_vs         (VGA_VS)
+    );
 
 
     //

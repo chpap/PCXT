@@ -42,6 +42,25 @@ module crtc6845(
     parameter C_START = 0;
     parameter C_END = 0;
 
+// TODO: parameterize these defaults
+    reg [7:0] h_total = H_TOTAL;         //R0 97
+    reg [7:0] h_disp = H_DISP;           //R1 80
+    reg [7:0] h_syncpos = H_SYNCPOS;     //R2 82
+    reg [3:0] h_syncwidth = H_SYNCWIDTH; //R3 15
+
+    reg [6:0] v_total = V_TOTAL;       //R4 25
+    reg [4:0] v_totaladj = V_TOTALADJ; //R5 6
+    reg [6:0] v_disp = V_DISP;         //R6 25
+    reg [6:0] v_syncpos = V_SYNCPOS;   //R7 25
+    reg [4:0] v_maxscan = V_MAXSCAN;       //R9 13
+
+    reg [6:0] c_start = C_START;     //R10 11
+    reg [4:0] c_end = C_END;       //R11 12
+
+    reg [13:0] start_a = 14'd0;    //R13/R14
+
+    reg [13:0] cursor_a = 14'd92;  //R14/R15
+
     reg[4:0] cur_addr;
 
     // Address register
@@ -100,25 +119,6 @@ module crtc6845(
             default: bus_out <= 8'h00;
         endcase;
     end
-
-// TODO: parameterize these defaults
-    reg [7:0] h_total = H_TOTAL;         //R0 97
-    reg [7:0] h_disp = H_DISP;           //R1 80
-    reg [7:0] h_syncpos = H_SYNCPOS;     //R2 82
-    reg [3:0] h_syncwidth = H_SYNCWIDTH; //R3 15
-
-    reg [6:0] v_total = V_TOTAL;       //R4 25
-    reg [4:0] v_totaladj = V_TOTALADJ; //R5 6
-    reg [6:0] v_disp = V_DISP;         //R6 25
-    reg [6:0] v_syncpos = V_SYNCPOS;   //R7 25
-    reg [4:0] v_maxscan = V_MAXSCAN;       //R9 13
-
-    reg [6:0] c_start = C_START;     //R10 11
-    reg [4:0] c_end = C_END;       //R11 12
-
-    reg [13:0] start_a = 14'd0;    //R13/R14
-
-    reg [13:0] cursor_a = 14'd92;  //R14/R15
 
     // Counters
     reg [7:0] h_count = 8'd0;
