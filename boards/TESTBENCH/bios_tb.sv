@@ -146,7 +146,6 @@ module bios_tb #(
     // starts 162 pixels after the start of a horizontal sync, and 37 lines after the
     // start of a vertical one.
     //
-    logic [11:0]    drawing [0:720*400-1];
     logic [11:0]    picture [0:720*400-1];
     int             pixel = 0, line = 0, pictures = 0;
     logic           p_vga_hs = 1, p_vga_vs = 0;
@@ -161,15 +160,15 @@ module bios_tb #(
         end
         if (vga_vs && !p_vga_vs) begin
             line     <= 0;
-            picture  <= drawing;
             pictures <= pictures + 1;
         end
         if (pixel >= 162 && pixel < 882 && line >= 37 && line < 437)
-            drawing[(line - 37) * 720 + pixel - 162] <= {vga_r, vga_g, vga_b};
+            picture[(line - 37) * 720 + pixel - 162] <= {vga_r, vga_g, vga_b};
     end
 
     task save_picture();
         int file;
+        @(posedge vga_vs);      // a whole picture, before the next one starts
         file = $fopen("vga.ppm", "w");
         $fdisplay(file, "P3 720 400 15");
         for (int i = 0; i < 720 * 400; i++)
