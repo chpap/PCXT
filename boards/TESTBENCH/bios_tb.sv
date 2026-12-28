@@ -50,6 +50,7 @@ module bios_tb #(
     int             clk_count = 0;      // 4.77 MHz clocks since RESET
     int             rom_reads = 0;
     int             polls = 0;
+    logic           in_ram = 0;         // ended at a memory write, not at a halt
     logic [19:0]    fetch_a = 0;        // last ROM read
     logic           p_memr_n = 1, p_memw_n = 1, p_ior_n = 1, p_iow_n = 1, p_clk88 = 0;
     logic [19:0]    p_a = 0;
@@ -126,15 +127,18 @@ module bios_tb #(
         wait (dut.pwr_good);
         wait (dut.pc_reset);
         wait (!dut.pc_reset);
-        // Halt status on S2-S0
-        wait (dut.s_n == 3'b011);
+        // Halt status on S2-S0, or the first memory write: the BIOS turns to the RAM
+        // once the CPU, ROM, timer and DMA register tests have passed
+        wait (dut.s_n == 3'b011 || !dut.sb3_memw_n);
+        in_ram = !dut.sb3_memw_n;
         repeat (100) @(posedge dut.clock);
         flush();
-        $display("%9.1f us  8088 halted, last ROM read %05Xh", clk_count * 0.2095238, fetch_a);
+        $display("%9.1f us  %s, last ROM read %05Xh", clk_count * 0.2095238,
+                 in_ram ? "first memory write" : "8088 halted", fetch_a);
         $display("%0d ROM reads, %0d wrong; %0d of the 8192 BIOS bytes were read",
                  rom_reads, errors, $countones(bios_seen));
-        if (errors == 0 && &bios_seen)
-            $display("RESULT: PASS (the BIOS ran as far as its first halt)");
+        if (errors == 0 && &bios_seen && in_ram)
+            $display("RESULT: PASS (the BIOS passed its tests up to the RAM)");
         else
             $display("RESULT: FAIL");
         $finish;
@@ -143,7 +147,7 @@ module bios_tb #(
     initial begin
         #2_000_000_000;
         flush();
-        $display("RESULT: FAIL, the BIOS did not halt in 2 s, last ROM read %05Xh", fetch_a);
+        $display("RESULT: FAIL, the BIOS neither halted nor wrote to memory in 2 s, last ROM read %05Xh", fetch_a);
         $finish;
     end
 
