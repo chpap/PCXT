@@ -24,7 +24,8 @@ module nexys_a7_top_tb;
         .XU30_FILE      (""),
         .XU31_FILE      (""),
         .XU32_FILE      (""),
-        .XU33_FILE      ("")
+        .XU33_FILE      (""),
+        .MDA_U33_FILE   ("")
     ) dut (
         .CLK100MHZ  (clk100),
         .CPU_RESETN (button_n),

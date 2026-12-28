@@ -44,7 +44,10 @@ module nexys_a7_top #(
     parameter   XU30_FILE       = "5700027.u30.mem",
     parameter   XU31_FILE       = "5700035.u31.mem",
     parameter   XU32_FILE       = "5700043.u32.mem",
-    parameter   XU33_FILE       = "5700051.u33.mem"
+    parameter   XU33_FILE       = "5700051.u33.mem",
+
+    // The character generator on the monochrome display adapter
+    parameter   MDA_U33_FILE    = "5788005.mda.u33.mem"
 ) (
     input   logic           CLK100MHZ,
     input   logic           CPU_RESETN,     // red button, low when pressed
@@ -153,16 +156,18 @@ module nexys_a7_top #(
     //
     // System board
     //
-    // Signals from sheets that do not exist yet are tied to inactive levels, and
-    // reads of missing devices return FF. All four RAM banks are installed (64 KB).
+    // Reads of missing devices return FF. All four RAM banks are installed (64 KB).
     //
     // Clocks, reset and CPU
+    wire            sys_pwr_good;
+    wire            osc;
     wire            pclk;
     wire            clk88;
     wire            clk;
     wire            dclk_posedge;
     wire            dclk_negedge;
     wire            pc_reset;
+    wire            reset_drv;
     wire            reset_drv_n;
     wire    [2:0]   s_n;
     wire            lock_n;
@@ -181,6 +186,17 @@ module nexys_a7_top #(
     wire            dma_aen_n;
     wire            dack0;
     wire            dack0_brd_n;
+
+    // I/O channel
+    wire            aen;
+    wire            dack0_n;
+    wire    [3:1]   dack_n;
+    wire            t_c;
+    wire            io_ch_rdy;
+    wire            io_ch_ck_n;
+    wire            hrq_io_ch_n;
+    wire    [7:2]   irq_io_ch;
+    wire    [3:1]   drq_io_ch;
 
     // Timer
     wire            irq0;
@@ -242,6 +258,10 @@ module nexys_a7_top #(
     wire            sb7_xa_oe;
     wire    [7:0]   sb7_d;
     wire            sb7_d_oe;
+    wire            sb7_ior_n;
+    wire            sb7_iow_n;
+    wire            sb7_memr_n;
+    wire            sb7_memw_n;
     wire    [7:0]   sb7_xd;
     wire            sb7_xd_oe;
     wire            sb7_xior_n;
@@ -261,14 +281,21 @@ module nexys_a7_top #(
     wire            sb10_xd_oe;
     wire    [7:0]   sb11_xd;
     wire            sb11_xd_oe;
+    wire    [7:0]   sb12_d;
+    wire            sb12_d_oe;
 
     // Address bus. It reads all ones when nothing drives it.
     wire    [19:0]  a = sb6_a_oe ? sb6_a :
                         sb3_a_oe ? sb3_a : 20'hFFFFF;
 
-    // Peripheral (X) buses. Released command lines read 1, so the drivers can be
-    // ANDed. Sheet 7 also repeats the 8237A's commands onto the system side, for
-    // sheets 8 and 12.
+    // System commands. Released command lines read 1, so the drivers can be ANDed.
+    // During DMA, sheet 7 repeats the 8237A's commands from the X side.
+    wire            ior_n   = sb3_ior_n  & sb7_ior_n;
+    wire            iow_n   = sb3_iow_n  & sb7_iow_n;
+    wire            memr_n  = sb3_memr_n & sb7_memr_n;
+    wire            memw_n  = sb3_memw_n & sb7_memw_n;
+
+    // Peripheral (X) buses
     wire            xior_n  = sb7_xior_n  & sb6_xior_n;
     wire            xiow_n  = sb7_xiow_n  & sb6_xiow_n;
     wire            xmemr_n = sb7_xmemr_n & sb6_xmemr_n;
@@ -285,8 +312,8 @@ module nexys_a7_top #(
         .clock          (clock),
         .core_clock     (core_clock),
 
-        .pwr_good       (pwr_good),
-        .osc            (),
+        .pwr_good       (sys_pwr_good),
+        .osc            (osc),
         .pclk           (pclk),
         .clk88          (clk88),
         .clk88_posedge  (),
@@ -304,7 +331,7 @@ module nexys_a7_top #(
         .np_npi         (np_npi),
 
         // Sheets 10, 11 and 12: interrupt requests
-        .irq            ({6'b000000, irq1, irq0}),
+        .irq            ({irq_io_ch, irq1, irq0}),
 
         // 8259A register access
         .intr_cs_n      (intr_cs_n),
@@ -317,7 +344,8 @@ module nexys_a7_top #(
         .a_oe           (sb3_a_oe),
         .ale            (ale),
         .d_in           (sb7_d_oe ? sb7_d :
-                         sb8_d_oe ? sb8_d : 8'hFF),
+                         sb8_d_oe ? sb8_d :
+                         sb12_d_oe ? sb12_d : 8'hFF),
         .d_out          (sb3_d),
         .d_oe           (sb3_d_oe),
         .iow_n          (sb3_iow_n),
@@ -337,12 +365,12 @@ module nexys_a7_top #(
         .dclk_negedge   (dclk_negedge),
 
         .reset          (pc_reset),
-        .reset_drv      (),
+        .reset_drv      (reset_drv),
         .reset_drv_n    (reset_drv_n),
         .run            (),
 
         // Wait states. Sheet 12: I/O CH RDY
-        .io_ch_rdy      (1'b1),
+        .io_ch_rdy      (io_ch_rdy),
         .xior_n         (xior_n),
         .xiow_n         (xiow_n),
         .xmemr_n        (xmemr_n),
@@ -354,7 +382,7 @@ module nexys_a7_top #(
         .s_n            (s_n),
         .lock_n         (lock_n),
         .hrq_dma_n      (hrq_dma_n),
-        .hrq_io_ch_n    (1'b1),
+        .hrq_io_ch_n    (hrq_io_ch_n),
         .holda          (holda),
         .aen_brd        (aen_brd),
         .aen_n          (aen_n),
@@ -365,7 +393,7 @@ module nexys_a7_top #(
         .np_npi         (np_npi),
         .np_instl_sw    (np_instl_sw),
         .pck_n          (pck_n),
-        .io_ch_ck_n     (1'b1),
+        .io_ch_ck_n     (io_ch_ck_n),
         .enable_io_ck_n (enable_io_ck_n),
         .xd7            (xd[7]),
         .wrt_nmi_reg_n  (wrt_nmi_reg_n),
@@ -419,11 +447,11 @@ module nexys_a7_top #(
         .hrq_dma_n      (hrq_dma_n),
 
         // Channels. Channel 0 is the refresh. Sheet 12: the I/O channel
-        .drq            ({3'b000, drq0}),
+        .drq            ({drq_io_ch, drq0}),
         .dack0          (dack0),
         .dack0_brd_n    (dack0_brd_n),
-        .dack_n         (),
-        .t_c            (),
+        .dack_n         (dack_n),
+        .t_c            (t_c),
 
         .dma_cs_n       (dma_cs_n),
         .wrt_dma_pg_reg_n   (wrt_dma_pg_reg_n),
@@ -460,17 +488,17 @@ module nexys_a7_top #(
         .aen_brd        (aen_brd),
         .dack0_brd_n    (dack0_brd_n),
         .clk            (clk),
-        .aen            (),
-        .dack0_n        (),
+        .aen            (aen),
+        .dack0_n        (dack0_n),
 
         .a              (a[12:0]),
         .xa_in          (sb6_xa_oe ? sb6_xa : 8'hFF),
         .xa_out         (sb7_xa),
         .xa_oe          (sb7_xa_oe),
 
-        // Sheet 12 will also drive D
         .d_in           (sb3_d_oe ? sb3_d :
-                         sb8_d_oe ? sb8_d : 8'hFF),
+                         sb8_d_oe ? sb8_d :
+                         sb12_d_oe ? sb12_d : 8'hFF),
         .d_out          (sb7_d),
         .d_oe           (sb7_d_oe),
         .xd_in          (sb6_xd_oe  ? sb6_xd :
@@ -485,10 +513,10 @@ module nexys_a7_top #(
         .iow_n_in       (sb3_iow_n),
         .memr_n_in      (sb3_memr_n),
         .memw_n_in      (sb3_memw_n),
-        .ior_n_out      (),
-        .iow_n_out      (),
-        .memr_n_out     (),
-        .memw_n_out     (),
+        .ior_n_out      (sb7_ior_n),
+        .iow_n_out      (sb7_iow_n),
+        .memr_n_out     (sb7_memr_n),
+        .memw_n_out     (sb7_memw_n),
         .xior_n_in      (sb6_xior_n),
         .xiow_n_in      (sb6_xiow_n),
         .xmemr_n_in     (sb6_xmemr_n),
@@ -508,7 +536,8 @@ module nexys_a7_top #(
 
         .a              (a[13:0]),
         .d_in           (sb3_d_oe ? sb3_d :
-                         sb7_d_oe ? sb7_d : 8'hFF),
+                         sb7_d_oe ? sb7_d :
+                         sb12_d_oe ? sb12_d : 8'hFF),
         .d_out          (sb8_d),
         .d_oe           (sb8_d_oe),
         .xmemr_n        (xmemr_n),
@@ -622,6 +651,160 @@ module nexys_a7_top #(
         .kbd_data_low   (),
         .kbd_reset_n    ()
     );
+
+
+    //
+    // Expansion slots, J1 to J5
+    //
+    // slot_*[n] is what the card in slot n drives. Empty slots release everything.
+    //
+    wire    [19:0]  slot_a;
+    wire            slot_ior_n;
+    wire            slot_iow_n;
+    wire            slot_memr_n;
+    wire            slot_memw_n;
+    wire            slot_clk;
+    wire            slot_aen;
+    wire            slot_reset_drv;
+    wire    [7:0]   slot_d_in           [1:5];
+    wire    [7:0]   slot_d_out          [1:5];
+    wire            slot_d_oe           [1:5];
+    wire            slot_io_ch_ck_n     [1:5];
+    wire            slot_io_ch_rdy      [1:5];
+    wire            slot_hrq_io_ch_n    [1:5];
+    wire    [7:2]   slot_irq            [1:5];
+    wire    [7:2]   slot_irq_oe         [1:5];
+    wire    [3:1]   slot_drq            [1:5];
+
+    // Sheet 12: the I/O channel. The pins that no card uses yet are left open.
+    sb12 u_sb12 (
+        .p1_pwr_good    (pwr_good),
+        .pwr_good       (sys_pwr_good),
+
+        .a              (a),
+        .d_in           (sb3_d_oe ? sb3_d :
+                         sb7_d_oe ? sb7_d :
+                         sb8_d_oe ? sb8_d : 8'hFF),
+        .d_out          (sb12_d),
+        .d_oe           (sb12_d_oe),
+        .ior_n          (ior_n),
+        .iow_n          (iow_n),
+        .memr_n         (memr_n),
+        .memw_n         (memw_n),
+
+        .clk            (clk),
+        .osc            (osc),
+        .t_c            (t_c),
+        .aen            (aen),
+        .reset_drv      (reset_drv),
+        .dack0_n        (dack0_n),
+        .dack_n         (dack_n),
+        .ale            (ale),
+
+        .io_ch_ck_n     (io_ch_ck_n),
+        .io_ch_rdy      (io_ch_rdy),
+        .hrq_io_ch_n    (hrq_io_ch_n),
+        .irq            (irq_io_ch),
+        .drq            (drq_io_ch),
+
+        .slot_a             (slot_a),
+        .slot_ior_n         (slot_ior_n),
+        .slot_iow_n         (slot_iow_n),
+        .slot_memr_n        (slot_memr_n),
+        .slot_memw_n        (slot_memw_n),
+        .slot_clk           (slot_clk),
+        .slot_osc           (),
+        .slot_t_c           (),
+        .slot_aen           (slot_aen),
+        .slot_reset_drv     (slot_reset_drv),
+        .slot_dack_n        (),
+        .slot_ale           (),
+
+        .slot_d_in          (slot_d_in),
+        .slot_d_out         (slot_d_out),
+        .slot_d_oe          (slot_d_oe),
+        .slot_io_ch_ck_n    (slot_io_ch_ck_n),
+        .slot_io_ch_rdy     (slot_io_ch_rdy),
+        .slot_hrq_io_ch_n   (slot_hrq_io_ch_n),
+        .slot_irq           (slot_irq),
+        .slot_irq_oe        (slot_irq_oe),
+        .slot_drq           (slot_drq)
+    );
+
+    // J1: monochrome display and printer adapter
+    wire            mda_irq7;
+    wire            mda_irq7_oe;
+    wire            mda_high_light;
+    wire            mda_video;
+    wire            mda_horiz_drive;
+    wire            mda_vert_drive_n;
+    wire            mda_dotclk;
+
+    mda #(
+        .U33_FILE       (MDA_U33_FILE)
+    ) u_mda (
+        .clock          (clock),
+
+        .a              (slot_a),
+        .d_in           (slot_d_in[1]),
+        .d_out          (slot_d_out[1]),
+        .d_oe           (slot_d_oe[1]),
+        .aen            (slot_aen),
+        .ior_n          (slot_ior_n),
+        .iow_n          (slot_iow_n),
+        .memr_n         (slot_memr_n),
+        .memw_n         (slot_memw_n),
+        .clk            (slot_clk),
+        .reset_drv      (slot_reset_drv),
+        .io_ch_rdy      (slot_io_ch_rdy[1]),
+        .irq7           (mda_irq7),
+        .irq7_oe        (mda_irq7_oe),
+
+        // The display. The three color outputs do nothing for a monochrome one
+        .red            (),
+        .green          (),
+        .blue           (),
+        .high_light     (mda_high_light),
+        .video          (mda_video),
+        .horiz_drive    (mda_horiz_drive),
+        .vert_drive_n   (mda_vert_drive_n),
+        .dotclk         (mda_dotclk),
+
+        // No light pen and no printer: open inputs read 1. If these ever go to FPGA
+        // pins, they need synchronizers.
+        .lpen_input     (1'b1),
+        .lpen_sw        (1'b1),
+        .strobe_n       (),
+        .data           (),
+        .ack_n          (1'b1),
+        .busy           (1'b1),
+        .pe             (1'b1),
+        .slct           (1'b1),
+        .auto_fd_xt_n   (),
+        .error_n        (1'b1),
+        .init_n         (),
+        .slct_in_n      ()
+    );
+
+    assign  slot_irq[1]         = {mda_irq7, 5'b00000};
+    assign  slot_irq_oe[1]      = {mda_irq7_oe, 5'b00000};
+    assign  slot_io_ch_ck_n[1]  = 1'b1;
+    assign  slot_hrq_io_ch_n[1] = 1'b1;
+    assign  slot_drq[1]         = 3'b000;
+
+    // J2 to J5: empty
+    generate
+        for (genvar n = 2; n <= 5; n++) begin : g_empty_slot
+            assign  slot_d_out[n]       = 8'hFF;
+            assign  slot_d_oe[n]        = 1'b0;
+            assign  slot_io_ch_ck_n[n]  = 1'b1;
+            assign  slot_io_ch_rdy[n]   = 1'b1;
+            assign  slot_hrq_io_ch_n[n] = 1'b1;
+            assign  slot_irq[n]         = 6'b000000;
+            assign  slot_irq_oe[n]      = 6'b000000;
+            assign  slot_drq[n]         = 3'b000;
+        end
+    endgenerate
 
 
     //
