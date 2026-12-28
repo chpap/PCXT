@@ -4,7 +4,10 @@
 #
 #   bash scripts/build_vivado.sh            build for the A7-100T
 #   bash scripts/build_vivado.sh 50t        build for the A7-50T
+#   bash scripts/build_vivado.sh 100t glabios   the same with GLaBIOS in place of IBM's BIOS
 #   bash scripts/build_vivado.sh program    load the last build into the board, over USB
+#
+# GLaBIOS writes POST codes for the 7-segment display: see scripts/build_glabios.sh.
 #
 # Downloads the ROMs first if they are missing. The bitstream is
 # build/nexys_a7/nexys_a7_top.bit, and build/nexys_a7/nexys_a7.xpr opens in the Vivado
@@ -20,9 +23,10 @@
 set -euo pipefail
 
 MODE=${1:-100t}
-case $MODE in
-    100t|50t|program) ;;
-    *) echo "usage: bash scripts/build_vivado.sh [100t|50t|program]" >&2; exit 2 ;;
+BIOS=${2:-ibm}
+case "$MODE $BIOS" in
+    "100t ibm"|"50t ibm"|"100t glabios"|"50t glabios"|"program ibm") ;;
+    *) echo "usage: bash scripts/build_vivado.sh [100t|50t [glabios] | program]" >&2; exit 2 ;;
 esac
 
 cd "$(dirname "$0")/.."
@@ -39,8 +43,9 @@ fi
 if [ "$MODE" != program ]; then
     bash scripts/download_roms.sh
     bash scripts/rom_to_mem.sh
+    if [ "$BIOS" = glabios ]; then bash scripts/build_glabios.sh; fi
 fi
 
 mkdir -p build
 exec "$VIVADO" -mode batch -log build/vivado.log -journal build/vivado.jou \
-    -source scripts/build_nexys_a7.tcl -tclargs "$MODE"
+    -source scripts/build_nexys_a7.tcl -tclargs "$MODE" "$BIOS"

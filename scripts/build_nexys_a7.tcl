@@ -5,6 +5,8 @@
 #
 #   vivado -mode batch -source scripts/build_nexys_a7.tcl -tclargs 100t|50t|program
 #
+# With GLaBIOS in place of IBM's BIOS: -tclargs 100t|50t glabios
+#
 # The project goes into build/nexys_a7, which every build makes anew. It can be opened in
 # the Vivado window too: build/nexys_a7/nexys_a7.xpr. The result is
 # build/nexys_a7/nexys_a7_top.bit. The board forgets it when it is switched off.
@@ -14,6 +16,7 @@ set repo  [file normalize [file join [file dirname [info script]] ..]]
 set build $repo/build/nexys_a7
 set bit   $build/nexys_a7_top.bit
 set mode  [expr {$argc > 0 ? [lindex $argv 0] : "100t"}]
+set bios  [expr {$argc > 1 ? [lindex $argv 1] : "ibm"}]
 
 if {$mode eq "program"} {
     if {![file exists $bit]} { error "$bit does not exist: build it first" }
@@ -34,12 +37,18 @@ switch $mode {
     default { error "the argument must be 100t, 50t or program, not $mode" }
 }
 
-# The files that nexys_a7_top.sv uses by default
+switch $bios {
+    ibm     { set bios_rom 5700051.u33 }
+    glabios { set bios_rom glabios.u33 }
+    default { error "the BIOS must be ibm or glabios, not $bios" }
+}
+
+# The files that nexys_a7_top.sv uses
 set roms {}
-foreach rom {5700019.u29 5700027.u30 5700035.u31 5700043.u32 5700051.u33 5788005.mda.u33} {
+foreach rom [list 5700019.u29 5700027.u30 5700035.u31 5700043.u32 $bios_rom 5788005.mda.u33] {
     set file $repo/roms/$rom.mem
     if {![file exists $file]} {
-        error "$file is missing: run scripts/download_roms.sh and scripts/rom_to_mem.sh"
+        error "$file is missing: run scripts/download_roms.sh and scripts/rom_to_mem.sh, or scripts/build_glabios.sh for GLaBIOS"
     }
     lappend roms $file
 }
@@ -66,6 +75,7 @@ add_files -fileset constrs_1 -norecurse $repo/boards/nexys_a7.xdc
 set_property include_dirs [list $kf/KF8259/HDL $kf/KF8237/HDL $kf/KF8253/HDL $kf/KF8255/HDL] \
     [current_fileset]
 set_property top nexys_a7_top [current_fileset]
+if {$bios eq "glabios"} { set_property verilog_define GLABIOS [current_fileset] }
 
 launch_runs synth_1 -jobs 4
 wait_on_run synth_1

@@ -21,8 +21,8 @@
 //   The card only listens and never drives the bus: IN gives FF.
 //
 //   None of IBM's three 5150 BIOSes writes codes, so with them the display stays at "--".
-//   It takes another BIOS or a diagnostic ROM in U33. For one that uses another port, set
-//   PORT.
+//   It takes another BIOS or a diagnostic ROM in U33, such as the GLaBIOS that
+//   scripts/build_glabios.sh makes. For one that uses another port, set PORT.
 //
 // Display
 //   Eight common-anode digits that share their segments, so they are lit one at a time.
