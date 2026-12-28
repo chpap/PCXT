@@ -1,17 +1,9 @@
 #
 # Build the PC for the Digilent Nexys A7 with Vivado, and load it into the board.
 #
-# First get the ROMs, once for each clone of the repository. On Windows, use Git Bash:
+# scripts/build_vivado.sh runs this, and gets the ROMs first. To run it without that:
 #
-#   bash scripts/download_roms.sh
-#   bash scripts/rom_to_mem.sh
-#
-# Then, from any directory:
-#
-#   vivado -mode batch -source scripts/build_nexys_a7.tcl                build for the A7-100T
-#   vivado -mode batch -source scripts/build_nexys_a7.tcl -tclargs 50t   build for the A7-50T
-#   vivado -mode batch -source scripts/build_nexys_a7.tcl -tclargs program
-#                                       load the last build into the board, over USB
+#   vivado -mode batch -source scripts/build_nexys_a7.tcl -tclargs 100t|50t|program
 #
 # The project goes into build/nexys_a7, which every build makes anew. It can be opened in
 # the Vivado window too: build/nexys_a7/nexys_a7.xpr. The result is

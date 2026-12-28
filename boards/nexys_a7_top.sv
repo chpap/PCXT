@@ -22,7 +22,7 @@
 //   SW[8] to SW[15]    block 2, switches 1 to 8
 //
 // For 64 KB of RAM, a monochrome display and no diskette drives, put up SW[0], SW[1]
-// and SW[6] to SW[12], and leave the others down. The BIOS reads them after a reset.
+// and SW[6] to SW[11], and leave the others down. The BIOS reads them after a reset.
 //
 // The monitor goes on the VGA connector, and shows the monochrome display adapter in
 // slot J1.

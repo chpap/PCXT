@@ -29,7 +29,7 @@ module nexys_a7_top_tb;
     ) dut (
         .CLK100MHZ  (clk100),
         .CPU_RESETN (button_n),
-        .SW         (16'h1FC3),
+        .SW         (16'h0FC3),
         .LED        (led),
         .PS2_CLK    (1'b1),
         .PS2_DATA   (1'b1),

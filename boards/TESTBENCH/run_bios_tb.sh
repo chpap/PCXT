@@ -5,7 +5,7 @@
 #   bash run_bios_tb.sh                      BIOS 5700051 (04/24/81)
 #   bash run_bios_tb.sh 5700671.u33          another BIOS from roms/
 #   bash run_bios_tb.sh 5700051.u33 +ms=100  stop after 100 ms of PC time
-#   bash run_bios_tb.sh 5700051.u33 +sw=1FC3  set the slide switches (see bios_tb.sv)
+#   bash run_bios_tb.sh 5700051.u33 +sw=0FC3  set the slide switches (see bios_tb.sv)
 #   bash run_bios_tb.sh 5700051.u33 '+type=print 355/113'  type this in BASIC
 #
 # Simulating one second of PC time takes a minute or more, and BASIC starts after 10 to
