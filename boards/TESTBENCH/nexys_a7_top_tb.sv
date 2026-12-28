@@ -1,5 +1,5 @@
 //
-// Nexys A7 top level: clocks, reset, POWER GOOD, and the 8088 starting up.
+// Nexys A7 top level: clocks, reset, POWER GOOD, and the 8088 starting up and yielding to DMA.
 //
 //   ./run_nexys_a7_top_tb.sh
 //
@@ -92,6 +92,21 @@ module nexys_a7_top_tb;
         repeat (2000) @(negedge dut.clock);
         check(bus_cycles > 10, 1, "8088 runs bus cycles");
 
+        // A hold request makes the 8088 give up the bus, and it carries on after.
+        // This goes through both sheets, so it checks the wiring between them.
+        force dut.u_sb4.hrq = 1'b1;
+        repeat (200) @(negedge dut.clock);
+        check(dut.u_sb3.a_oe, 0, "sheet 3 releases the address bus for DMA");
+        bus_cycles = 0;
+        repeat (500) @(negedge dut.clock);
+        check(bus_cycles <= 1, 1, "8088 waits while DMA has the bus");
+        release dut.u_sb4.hrq;
+        repeat (200) @(negedge dut.clock);
+        check(dut.u_sb3.a_oe, 1, "sheet 3 takes the address bus back");
+        bus_cycles = 0;
+        repeat (500) @(negedge dut.clock);
+        check(bus_cycles > 2, 1, "8088 carries on after DMA");
+
         // Button, with a bounce on release
         @(negedge dut.clock) button_n = 1'b0;
         repeat (4) @(negedge dut.clock);
@@ -108,7 +123,7 @@ module nexys_a7_top_tb;
         check(led[1], 1, "POWER GOOD returns");
 
         if (errors == 0)
-            $display("PASS: Nexys A7 clocks, reset, POWER GOOD and 8088 start");
+            $display("PASS: Nexys A7 clocks, reset, POWER GOOD, 8088 start and DMA hold");
         else
             $display("RESULT: FAIL (%0d errors)", errors);
         $finish;
