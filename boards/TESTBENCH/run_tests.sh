@@ -47,6 +47,9 @@ SB6="$SB3 boards/sb4.sv boards/sb6.sv
 SB7="$SB6 boards/sb5.sv boards/sb7.sv rtl/misc/ls138.sv rtl/misc/rom8kx8.sv"
 
 declare -A SOURCES=(
+    [kf8259]="$PIC/KF8259.sv $PIC/KF8259_Bus_Control_Logic.sv
+     $PIC/KF8259_Control_Logic.sv $PIC/KF8259_In_Service.sv
+     $PIC/KF8259_Interrupt_Request.sv $PIC/KF8259_Priority_Resolver.sv"
     [sb3]="$SB3"
     [sb5]="$SB3 boards/sb5.sv rtl/misc/ls138.sv"
     [sb6]="$SB6"

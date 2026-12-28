@@ -541,6 +541,10 @@ module KF8259_Control_Logic (
             interrupt_to_cpu <= 1'b0;
         else if (end_of_poll_command == 1'b1)
             interrupt_to_cpu <= 1'b0;
+        else if (next_control_state == CTL_READY)
+            // The request went away before it was acknowledged. Leaving INT on would
+            // make the CPU take a false IRQ7.
+            interrupt_to_cpu <= 1'b0;
         else
             interrupt_to_cpu <= interrupt_to_cpu;
     end
