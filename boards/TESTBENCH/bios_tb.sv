@@ -15,7 +15,7 @@
 // +ms=N stops after N ms of PC time (default 20000).
 //
 // +sw=XXXX sets the slide switches, in hex: the low byte is DIP switch block 1 and the
-// high byte is block 2, with 1 for ON. The default, 1FC3, is a board with 64 KB of RAM,
+// high byte is block 2, with 1 for ON. The default, 0FC3, is a board with 64 KB of RAM,
 // a monochrome display, no diskette drives and no RAM in the slots.
 //
 // +type=TEXT types a line on the PS/2 pins, with Enter, once Cassette BASIC says Ok, and
@@ -30,7 +30,7 @@ module bios_tb #(
 
     logic       clk100 = 1'b0;
     wire [3:0]  led;
-    logic [15:0] sw = 16'h1FC3;
+    logic [15:0] sw = 16'h0FC3;
     logic       ps2_clk = 1'b1, ps2_data = 1'b1;
     wire [3:0]  vga_r, vga_g, vga_b;
     wire        vga_hs, vga_vs;
