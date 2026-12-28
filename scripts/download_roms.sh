@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Download the IBM 5150 system board ROMs into roms/.
+# Download the IBM 5150 system board ROMs, and the character generator of the
+# monochrome adapter, into roms/.
 #
 #   bash scripts/download_roms.sh
 #
@@ -17,6 +18,9 @@
 #   U33     FE000-FFFFF  CS7           5700051  (04/24/81)    C1.00
 #                                      5700671  (10/19/81)    C1.00
 #                                      1501476  (10/27/82)    C1.00 or C1.10
+#
+# The monochrome display adapter (boards/mda.v) has its character generator in a
+# socket that is also called U33, so that file is named 5788005.mda.u33.
 #
 # The images come from the PCjs project, at a fixed commit. The checksums are of
 # files whose SHA-1 matches the chip dumps listed in MAME. Files that are already
@@ -45,6 +49,7 @@ CHIPS="
 5700051.u33 a259306c47b43e14ef6378d7bdeff67331a2519d363bc36b3f354bc91a6874c8 0 5150/rom/bios/1981-04-24/PCBIOS-REV1.rom
 5700671.u33 0932d30f91df12761e05bb0229508b4255329990e76264fdc8f1cdc3bf07c0e4 0 5150/rom/bios/1981-10-19/PCBIOS-REV2.rom
 1501476.u33 9f97e95febfcb1374d04dba55fcbd53a51bf6f6fdbdda184ae5e76fa24663643 0 5150/rom/bios/1982-10-27/PCBIOS-REV3.rom
+5788005.mda.u33 37527f661580e5a09710051cec67422abfadf31c61b841537a91e7f27be19304 0 video/mda/IBM-MDA.rom
 "
 
 if command -v sha256sum > /dev/null; then
