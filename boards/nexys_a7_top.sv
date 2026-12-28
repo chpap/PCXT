@@ -15,6 +15,17 @@
 //
 // The ROMs are files made by scripts/download_roms.sh and scripts/rom_to_mem.sh.
 //
+// The 16 slide switches are the PC's two DIP switch blocks; up is ON:
+//
+//   SW[0] to SW[7]     block 1, switches 1 to 8
+//   SW[8] to SW[15]    block 2, switches 1 to 8
+//
+// For 64 KB of RAM, a monochrome display and no diskette drives, put up SW[0], SW[1]
+// and SW[6] to SW[12], and leave the others down. The BIOS reads them after a reset.
+//
+// The speaker is on the audio jack. There is no keyboard yet: the USB port gives PS/2
+// signals, which sheet 11 does not understand.
+//
 // Pins are in nexys_a7.xdc. Bench: boards/TESTBENCH/nexys_a7_top_tb.sv
 //
 
@@ -37,7 +48,10 @@ module nexys_a7_top #(
 ) (
     input   logic           CLK100MHZ,
     input   logic           CPU_RESETN,     // red button, low when pressed
-    output  logic   [3:0]   LED
+    input   logic   [15:0]  SW,
+    output  logic   [3:0]   LED,
+    output  wire            AUD_PWM,        // open drain
+    output  wire            AUD_SD          // 1 = amplifier on
 );
 
     //
@@ -123,6 +137,20 @@ module nexys_a7_top #(
 
 
     //
+    // DIP switches
+    //
+    (* ASYNC_REG = "TRUE" *)
+    logic   [15:0]  sw_meta = '0;
+    (* ASYNC_REG = "TRUE" *)
+    logic   [15:0]  sw_sync = '0;
+
+    always_ff @(posedge clock) begin
+        sw_meta <= SW;
+        sw_sync <= sw_meta;
+    end
+
+
+    //
     // System board
     //
     // Signals from sheets that do not exist yet are tied to inactive levels, and
@@ -157,10 +185,25 @@ module nexys_a7_top #(
     // Timer
     wire            irq0;
     wire            drq0;
+    wire            t_c_2_out;
+
+    // Keyboard, sense and control
+    wire            irq1;
+    wire            np_instl_sw;
+    wire            io_ch_ck;
+    wire            pck;
+    wire            tim_2_gate_spk;
+    wire            spkr_data;
+    wire            motor_off;
+    wire            cass_data_in;
+    wire            enb_ram_pck_n;
+    wire            enable_io_ck_n;
+    wire            speaker;
 
     // Decodes
     wire            intr_cs_n;
     wire            tc_cs_n;
+    wire            ppi_cs_n;
     wire            dma_cs_n;
     wire            wrt_nmi_reg_n;
     wire            wrt_dma_pg_reg_n;
@@ -216,6 +259,8 @@ module nexys_a7_top #(
     wire            sb9_mdp;
     wire    [7:0]   sb10_xd;
     wire            sb10_xd_oe;
+    wire    [7:0]   sb11_xd;
+    wire            sb11_xd_oe;
 
     // Address bus. It reads all ones when nothing drives it.
     wire    [19:0]  a = sb6_a_oe ? sb6_a :
@@ -232,7 +277,8 @@ module nexys_a7_top #(
                                             sb6_xa_oe ? sb6_xa : 8'hFF};
     wire    [7:0]   xd      = sb7_xd_oe  ? sb7_xd :
                               sb6_xd_oe  ? sb6_xd :
-                              sb10_xd_oe ? sb10_xd : 8'hFF;
+                              sb10_xd_oe ? sb10_xd :
+                              sb11_xd_oe ? sb11_xd : 8'hFF;
 
     // Sheet 3: 8088, 8284A, 8288, 8259A and the bus latches
     sb3 u_sb3 (
@@ -258,7 +304,7 @@ module nexys_a7_top #(
         .np_npi         (np_npi),
 
         // Sheets 10, 11 and 12: interrupt requests
-        .irq            ({7'b0000000, irq0}),
+        .irq            ({6'b000000, irq1, irq0}),
 
         // 8259A register access
         .intr_cs_n      (intr_cs_n),
@@ -317,13 +363,13 @@ module nexys_a7_top #(
 
         // NMI. Sheets 11 and 12
         .np_npi         (np_npi),
-        .np_instl_sw    (1'b0),
+        .np_instl_sw    (np_instl_sw),
         .pck_n          (pck_n),
         .io_ch_ck_n     (1'b1),
-        .enable_io_ck_n (1'b1),
+        .enable_io_ck_n (enable_io_ck_n),
         .xd7            (xd[7]),
         .wrt_nmi_reg_n  (wrt_nmi_reg_n),
-        .io_ch_ck       (),
+        .io_ch_ck       (io_ch_ck),
         .nmi            (nmi)
     );
 
@@ -338,7 +384,7 @@ module nexys_a7_top #(
         .dma_cs_n       (dma_cs_n),
         .intr_cs_n      (intr_cs_n),
         .tc_cs_n        (tc_cs_n),
-        .ppi_cs_n       (),
+        .ppi_cs_n       (ppi_cs_n),
         .wrt_nmi_reg_n  (wrt_nmi_reg_n),
         .wrt_dma_pg_reg_n   (wrt_dma_pg_reg_n),
 
@@ -422,13 +468,14 @@ module nexys_a7_top #(
         .xa_out         (sb7_xa),
         .xa_oe          (sb7_xa_oe),
 
-        // Sheet 12 will also drive D, sheet 11 XD
+        // Sheet 12 will also drive D
         .d_in           (sb3_d_oe ? sb3_d :
                          sb8_d_oe ? sb8_d : 8'hFF),
         .d_out          (sb7_d),
         .d_oe           (sb7_d_oe),
         .xd_in          (sb6_xd_oe  ? sb6_xd :
-                         sb10_xd_oe ? sb10_xd : 8'hFF),
+                         sb10_xd_oe ? sb10_xd :
+                         sb11_xd_oe ? sb11_xd : 8'hFF),
         .xd_out         (sb7_xd),
         .xd_oe          (sb7_xd_oe),
 
@@ -481,9 +528,9 @@ module nexys_a7_top #(
         .mdp_out        (sb8_mdp),
         .mdp_oe         (sb8_mdp_oe),
 
-        // Sheet 11: parity check enable and status. Off until it exists
-        .enb_memory_pck_n   (1'b1),
-        .pck            (),
+        // Sheet 11: parity check enable and status
+        .enb_memory_pck_n   (enb_ram_pck_n),
+        .pck            (pck),
         .pck_n          (pck_n)
     );
 
@@ -518,22 +565,70 @@ module nexys_a7_top #(
         .xd_oe          (sb10_xd_oe),
 
         .irq0           (irq0),
-        .t_c_2_out      (),
+        .t_c_2_out      (t_c_2_out),
 
         .dack0_brd_n    (dack0_brd_n),
         .drq0           (drq0),
 
         // Sheet 11: the PPI, which controls the speaker and the cassette. The
-        // connectors have no pins on the FPGA board until then.
-        .tim_2_gate_spk (1'b0),
-        .spkr_data      (1'b0),
-        .motor_off      (1'b1),
-        .cass_data_in   (),
-        .speaker        (),
+        // cassette connector has no pins on the FPGA board.
+        .tim_2_gate_spk (tim_2_gate_spk),
+        .spkr_data      (spkr_data),
+        .motor_off      (motor_off),
+        .cass_data_in   (cass_data_in),
+        .speaker        (speaker),
         .cassette_data_in   (1'b0),
         .cassette_data_out  (),
         .cassette_motor_on  ()
     );
+
+    // Sheet 11: 8255, DIP switches and keyboard
+    sb11 u_sb11 (
+        .clock          (clock),
+
+        .pclk           (pclk),
+        .reset          (pc_reset),
+        .reset_drv_n    (reset_drv_n),
+
+        .ppi_cs_n       (ppi_cs_n),
+        .xior_n         (xior_n),
+        .xiow_n         (xiow_n),
+        .xa             (xa[1:0]),
+        .xd_in          (xd),
+        .xd_out         (sb11_xd),
+        .xd_oe          (sb11_xd_oe),
+
+        .pck            (pck),
+        .io_ch_ck       (io_ch_ck),
+        .t_c_2_out      (t_c_2_out),
+        .cass_data_in   (cass_data_in),
+
+        .tim_2_gate_spk (tim_2_gate_spk),
+        .spkr_data      (spkr_data),
+        .motor_off      (motor_off),
+        .enb_ram_pck_n  (enb_ram_pck_n),
+        .enable_io_ck_n (enable_io_ck_n),
+
+        .irq1           (irq1),
+        .np_instl_sw    (np_instl_sw),
+
+        .sw1            (sw_sync[7:0]),
+        .sw2            (sw_sync[15:8]),
+
+        // Nothing plugged into the keyboard connector: the pull-ups hold both lines
+        .kbd_clk_in     (1'b1),
+        .kbd_clk_low    (),
+        .kbd_data_in    (1'b1),
+        .kbd_data_low   (),
+        .kbd_reset_n    ()
+    );
+
+
+    //
+    // Speaker: the audio jack's filter has its own pull-up, so 1 lets the pin go
+    //
+    assign  AUD_PWM = speaker ? 1'bz : 1'b0;
+    assign  AUD_SD  = 1'b1;
 
 
     //
