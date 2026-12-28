@@ -41,13 +41,14 @@ module bios_tb #(
     // Stand-in for the 8255 on sheet 11, on XD as sheet 7 sees it
     logic           switches = 1'b0;
     logic [7:0]     port_b = 8'h00;
+    logic [7:0]     scan = 8'h00;           // keyboard shift register
     logic [7:0]     ppi_d;
 
     initial switches = $test$plusargs("switches") != 0;
 
     always_comb
         case (dut.xa[1:0])
-            2'd0:    ppi_d = port_b[7] ? 8'h3C : 8'h00;     // switch block 1, or a scan code
+            2'd0:    ppi_d = port_b[7] ? 8'h3C : scan;      // switch block 1, or a scan code
             2'd1:    ppi_d = port_b;
             2'd2:    ppi_d = {dut.u_sb8.pck, 1'b0, dut.u_sb10.t_c_2_out, 5'b00000};
             default: ppi_d = 8'hFF;
@@ -56,7 +57,14 @@ module bios_tb #(
     // Not on the falling edge: Verilator would not pass the forced values on
     always @(posedge dut.clock)
         if (switches) begin
-            if (!dut.u_sb5.ppi_cs_n && !dut.xiow_n && dut.xa[1:0] == 2'd1) port_b <= dut.xd;
+            if (!dut.u_sb5.ppi_cs_n && !dut.xiow_n && dut.xa[1:0] == 2'd1) begin
+                port_b <= dut.xd;
+                // PB7 clears the shift register. PB6 pulls the keyboard clock low, which
+                // shifts in a 1 with nothing on the data line. The BIOS takes a 0 for
+                // the factory's test jumper, and then never gets to the later tests.
+                if (dut.xd[7]) scan <= 8'h00;
+                else if (port_b[6] && !dut.xd[6]) scan <= {1'b1, scan[7:1]};
+            end
             if (!dut.u_sb5.ppi_cs_n && !dut.xior_n) force dut.u_sb7.xd_local = ppi_d;
             else release dut.u_sb7.xd_local;
         end
@@ -154,7 +162,7 @@ module bios_tb #(
         $display("%0d of the 8192 BIOS bytes and %0d of the 65536 RAM bytes were read",
                  $countones(bios_seen), $countones(ram_read_back));
         if (errors == 0 && &bios_seen)
-            $display("RESULT: PASS (no wrong reads)");
+            $display("RESULT: PASS (every ROM and RAM read was right)");
         else
             $display("RESULT: FAIL");
         $finish;
@@ -186,7 +194,7 @@ module bios_tb #(
             {p_memr_n, p_memw_n, p_ior_n, p_iow_n} <=
                 {dut.sb3_memr_n, dut.sb3_memw_n, dut.sb3_ior_n, dut.sb3_iow_n};
             p_a     <= dut.a;
-            p_d_in  <= dut.u_sb3.d_in;
+            p_d_in  <= dut.u_sb3.ad;       // the CPU's own pins: the 8259A is not on D
             p_d_out <= dut.sb3_d;
 
             if (!p_memr_n && dut.sb3_memr_n && p_a[19:16] == 4'hF) begin
