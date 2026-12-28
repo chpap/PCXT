@@ -22,16 +22,20 @@ cd "$(dirname "$0")/../.." || exit 1
 
 PIC=rtl/KFPC-XT/HDL/KF8259/HDL
 
+# Sheet 3 has the CPU, so every bench needs it
+SB3="boards/sb3.sv
+     rtl/misc/i8284.sv rtl/misc/ls245.sv rtl/misc/ls373.sv
+     rtl/8088/wrappers/i8088.sv rtl/8088/mcl86_eu_core.sv
+     rtl/8088/mcl86_ucode.sv rtl/8088/mcl86_biu_max.sv
+     rtl/8088/mcl86_adder.sv
+     rtl/KFPC-XT/HDL/KF8288/HDL/KF8288.sv
+     $PIC/KF8259.sv $PIC/KF8259_Bus_Control_Logic.sv
+     $PIC/KF8259_Control_Logic.sv $PIC/KF8259_In_Service.sv
+     $PIC/KF8259_Interrupt_Request.sv $PIC/KF8259_Priority_Resolver.sv"
+
 declare -A SOURCES=(
-    [sb3]="boards/sb3.sv
-           rtl/misc/i8284.sv rtl/misc/ls245.sv rtl/misc/ls373.sv
-           rtl/8088/wrappers/i8088.sv rtl/8088/mcl86_eu_core.sv
-           rtl/8088/mcl86_ucode.sv rtl/8088/mcl86_biu_max.sv
-           rtl/8088/mcl86_adder.sv
-           rtl/KFPC-XT/HDL/KF8288/HDL/KF8288.sv
-           $PIC/KF8259.sv $PIC/KF8259_Bus_Control_Logic.sv
-           $PIC/KF8259_Control_Logic.sv $PIC/KF8259_In_Service.sv
-           $PIC/KF8259_Interrupt_Request.sv $PIC/KF8259_Priority_Resolver.sv"
+    [sb3]="$SB3"
+    [sb5]="$SB3 boards/sb5.sv rtl/misc/ls138.sv"
 )
 
 pass=0; fail=0
